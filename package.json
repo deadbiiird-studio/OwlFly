@@ -18,7 +18,8 @@
     "test:eval": "node tooling/eval/run-tests.mjs",
     "eval:gate": "node tooling/eval/gate.mjs --seeds 40 --time 45 --bot humanish_lag",
     "eval:visual": "node tooling/eval/visual-readability.mjs",
-    "quality": "npm run build && npm run test && npm run eval:gate && npm run eval:visual"
+    "quality": "npm run build && npm run test && npm run eval:gate && npm run eval:visual",
+    "eval:obstacles": "node tooling/eval/obstacle-search.mjs"
   },
   "devDependencies": {
     "vite": "^5.4.0"
