@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { WORLD, OWL, GAME } from "../../src/core/constants.js";
 import { RNG } from "../../src/core/rng.js";
 import { Difficulty } from "../../src/engine/difficulty.js";
@@ -134,12 +135,12 @@ function summarizeRun({
   };
 }
 
-function runOne(seed, options) {
+export function runOne(seed, options) {
   const spawnerRng = new RNG(seed);
   const controllerRng = new RNG(seed ^ 0x9e3779b9);
 
   const difficulty = new Difficulty();
-  const spawner = new Spawner(spawnerRng, difficulty);
+  const spawner = new Spawner(spawnerRng, difficulty, options.design);
   const owl = makeOwlState();
   const bot = makeBot(options.bot);
   const controller = makeController(bot, controllerRng);
@@ -333,4 +334,4 @@ function main() {
   console.log(JSON.stringify(report, null, 2));
 }
 
-main();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();
