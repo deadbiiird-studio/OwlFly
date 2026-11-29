@@ -250,8 +250,8 @@ function structuredCloneFallback(x) {
 // - WebAudio for low-latency SFX when available
 // - HTMLAudio pool fallback (covers slow decode + older WebViews)
 
-// Offline, deterministic three-note studio cue. A separate media element is
-// explicitly stopped on skip, background, or completion; no music loop.
+// Offline, deterministic single-tone studio cue. A separate media element is
+// explicitly stopped on background or completion; no music loop.
 function makeBrandIntroWave() {
   const rate = 24000, length = Math.round(rate * 1.1);
   const wave = new ArrayBuffer(44 + length * 2);
@@ -263,16 +263,19 @@ function makeBrandIntroWave() {
   view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
   view.setUint16(32, 2, true); view.setUint16(34, 16, true);
   tag(36, "data"); view.setUint32(40, length * 2, true);
-  const notes = [[0.04, 523.25], [0.25, 659.25], [0.46, 783.99]];
+  // One resonant E3 tone: warm fundamental, soft octave, fading glass shimmer.
+  const root = 164.81, tau = 2 * Math.PI, duration = length / rate;
   for (let i = 0; i < length; i++) {
-    const time = i / rate;
-    let sample = 0;
-    for (const [start, freq] of notes) {
-      const t = time - start;
-      if (t < 0 || t > 0.60) continue;
-      const env = Math.min(1, t / 0.025) * Math.exp(-5.5 * t) * Math.min(1, (0.60 - t) / 0.08);
-      sample += 0.22 * env * (Math.sin(2 * Math.PI * freq * t) + 0.18 * Math.sin(2 * Math.PI * freq * 2.01 * t));
-    }
+    const t = i / rate;
+    const attack = Math.min(1, t / 0.07);
+    const release = Math.min(1, (duration - t - 1 / rate) / 0.20);
+    const env = attack * Math.exp(-2.6 * t) * Math.max(0, release);
+    const phase = tau * root * t;
+    const sample = env * (
+      0.48 * Math.sin(phase) +
+      0.19 * Math.sin(2 * phase) +
+      0.09 * Math.exp(-3.0 * t) * Math.sin(3.01 * phase)
+    );
     view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, sample)) * 32767), true);
   }
   return wave;
@@ -5009,7 +5012,6 @@ hit: audioCandidates("hit.wav"),
       </svg>
       <p class="brandName">SkyGlass Partners</p>
       <p class="brandPresents">Presents</p>
-      <button type="button" class="brandSkip">Skip intro</button>
     </div>`;
   const resumePanel = ensureUi("resumeFlight");
   resumePanel.className = "resumeFlight hidden";
@@ -5054,7 +5056,6 @@ hit: audioCandidates("hit.wav"),
     });
   }
 
-  bindOverlayButton(intro.querySelector("button"), finishIntro);
   bindOverlayButton(resumePanel.querySelector("button"), resumeFlight);
 
   function syncActivity() {
