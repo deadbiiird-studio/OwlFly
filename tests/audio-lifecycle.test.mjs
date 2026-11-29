@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { AudioBank, BrandIntroSound, makeBrandIntroWave } from "../src/core/audio.js";
 import { MusicLoop } from "../src/core/music.js";
 
@@ -82,6 +83,39 @@ test("brand cue is a deterministic 1.1 second offline PCM wave", () => {
   assert.equal(header.getUint32(24, true), 24000);
   assert.equal(header.getUint16(34, true), 16);
   assert.ok(a.slice(44).some(v => v !== 0));
+});
+
+test("brand cue has a smooth envelope and a low E3 fundamental", () => {
+  const wave = new DataView(makeBrandIntroWave());
+  const count = (wave.byteLength - 44) / 2;
+  const sample = i => wave.getInt16(44 + 2 * i, true) / 32768;
+  assert.equal(sample(0), 0);
+  assert.equal(sample(count - 1), 0);
+  let peak = 0;
+  for (let i = 0; i < count; i++) peak = Math.max(peak, Math.abs(sample(i)));
+  assert.ok(peak > 0.15 && peak < 0.8);
+  const power = freq => {
+    let re = 0, im = 0;
+    for (let i = 2400; i < 12000; i++) {
+      const phase = 2 * Math.PI * freq * i / 24000;
+      re += sample(i) * Math.cos(phase);
+      im += sample(i) * Math.sin(phase);
+    }
+    return re * re + im * im;
+  };
+  assert.ok(power(164.81) > 4 * power(329.62));
+  assert.ok(power(164.81) > 10 * power(523.25));
+});
+
+test("intro is automatic, with no skip control in source or production bundle", () => {
+  for (const file of ["../src/app/boot.js", "../web/game.js"]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(source, /brandSkip|Skip intro|bindOverlayButton\(intro\.querySelector/);
+    assert.match(source, /setTimeout\(finishIntro, reduced \? 1200 : 2500\)/);
+    assert.match(source, /bindOverlayButton\(resumePanel\.querySelector/);
+  }
+  const css = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
+  assert.doesNotMatch(css, /\.brandSkip/);
 });
 
 test("brand cue plays once, respects settings, and stops immediately", () => {
