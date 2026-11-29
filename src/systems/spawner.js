@@ -1,7 +1,7 @@
 import { GAME, OBSTACLE, SPAWN } from "../core/constants.js";
 import { ObstaclePair } from "../engine/entities/obstaclePair.js";
 
-export const SKYLINE_DESIGN = Object.freeze({ minShiftFraction: 0.5, cloudTravel: 36 });
+export const SKYLINE_DESIGN = Object.freeze({ minShiftFraction: 0.75, cloudTravel: 24 });
 
 export class Spawner {
   constructor(rng, difficulty, design = SKYLINE_DESIGN) {
