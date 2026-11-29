@@ -1,0 +1,34 @@
+name: OwlFly obstacle design search
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/systems/spawner.js'
+      - 'src/engine/entities/obstaclePair.js'
+      - 'src/render/renderer.js'
+      - 'tooling/eval/obstacle-search.mjs'
+      - 'tooling/eval/sim.mjs'
+      - 'tests/living-skyline.test.mjs'
+      - '.github/workflows/obstacle-design-search.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  design-search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Targeted geometry and determinism tests
+        run: node --test tests/living-skyline.test.mjs
+      - name: Compare and validate obstacle designs
+        run: npm run eval:obstacles
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: obstacle-design-evidence
+          path: tooling/eval/obstacle-search-results.json
+          if-no-files-found: ignore

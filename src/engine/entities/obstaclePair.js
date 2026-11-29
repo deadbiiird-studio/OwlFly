@@ -167,7 +167,7 @@ function makeCloudBands(obstacle, bounds) {
       bounds.h * COLLISION_RENDER_SCALE.cloudHeightFactor * clusterScale
     )
   );
-  const y = Math.max(0, bounds.y + bounds.h - clusterH);
+  const y = Math.max(0, bounds.y + bounds.h - clusterH) + (bounds.motionY ?? 0);
   const baseW =
     bounds.w * COLLISION_RENDER_SCALE.cloudWidthFactor * (variant.widthScale ?? 1);
   const boxes = [
@@ -222,7 +222,7 @@ export class ObstaclePair {
     this.tower = null;
   }
 
-  spawn({ x, topH, gap, speed, towerHeight = null }) {
+  spawn({ x, topH, gap, speed, towerHeight = null, sequenceId = null, cloudMotion = "still", cloudTravel = 36 }) {
     this.active = true;
     this.passed = false;
     this.x = x;
@@ -230,7 +230,7 @@ export class ObstaclePair {
 
     this.visualSpawnId = nextVisualSpawnId++;
     this.visualSeed =
-      this.visualSpawnId * 0.173 +
+      (sequenceId ?? this.visualSpawnId) * 0.173 +
       topH * 0.037 +
       gap * 0.019 +
       speed * 0.011;
@@ -281,6 +281,8 @@ export class ObstaclePair {
     this.gap = grownGap;
     this.topH = clamp(gapCenterY - grownGap * 0.5, minTop, maxTop);
 
+    this._cloudVisualVariant = null;
+    this._buildingVisualVariant = null;
     // Seed the same visual cache that the renderer consumes so the collision
     // profile and the drawn PNG always refer to the same variant and scale.
     ensureCollisionVisualVariant(this, "cloud");
@@ -294,6 +296,18 @@ export class ObstaclePair {
       const height = (groundY - roofY) / (1 - getBuildingProfileTopEdge(frameIndex));
       const width = height * (profile.width / profile.height);
       this.tower = { roofY, width, height };
+    }
+
+    this.cloudMotion = this.tower ? "still" : cloudMotion;
+    this.cloudAge = 0;
+    this.cloudOffsetY = 0;
+    this.cloudDownLimit = 0;
+    this.cloudUpLimit = Math.max(0, Math.min(28, cloudTravel));
+    if (this.cloudMotion !== "still") {
+      const { top, bottom } = this.getRects();
+      const clearance = Math.min(...bottom.bands.map(b => b.y)) -
+        Math.max(...top.bands.map(b => b.y + b.h));
+      this.cloudDownLimit = Math.max(0, Math.min(48, cloudTravel, clearance - 120));
     }
   }
 
@@ -316,6 +330,17 @@ export class ObstaclePair {
     if (!this.active) return;
 
     this.x -= this.speed * dt;
+    this.cloudAge += dt;
+    const a = this.cloudAge;
+    const limit = this.cloudDownLimit;
+    if (this.cloudMotion === "drift") {
+      this.cloudOffsetY = limit * (1 - Math.cos(Math.PI * Math.min(a / 1.5, 1))) / 2;
+    } else if (this.cloudMotion === "surge") {
+      this.cloudOffsetY = limit * Math.sin(Math.PI * Math.min(a / 1.6, 1)) ** 2;
+    } else if (this.cloudMotion === "oscillate") {
+      const wave = Math.sin(2 * Math.PI * a / 2.4);
+      this.cloudOffsetY = wave * (wave >= 0 ? limit : this.cloudUpLimit);
+    }
 
     const trailingWidth = this.tower
       ? (OBSTACLE.WIDTH + this.tower.width) / 2
@@ -326,7 +351,7 @@ export class ObstaclePair {
   }
 
   getRects() {
-    const gapTopY = this.tower ? 0 : this.topH;
+    const gapTopY = this.tower ? 0 : this.topH + (this.cloudOffsetY ?? 0);
     const gapBottomY = this.tower?.roofY ?? (this.topH + this.gap);
 
     const topGapSafeInset = Math.max(
@@ -394,6 +419,7 @@ export class ObstaclePair {
         y: 0,
         w: OBSTACLE.WIDTH,
         h: Math.max(OBSTACLE.CLOUD_VISUAL_MIN_HEIGHT, this.topH),
+        motionY: this.cloudOffsetY ?? 0,
       },
       bottom: {
         x: this.x,
@@ -408,7 +434,7 @@ export class ObstaclePair {
   }
 
   getRenderHints() {
-    const gapTopY = this.tower ? 0 : this.topH;
+    const gapTopY = this.tower ? 0 : this.topH + (this.cloudOffsetY ?? 0);
     const gapBottomY = this.tower?.roofY ?? (this.topH + this.gap);
 
     const groundAnchorY =
@@ -454,7 +480,7 @@ export class ObstaclePair {
   }
 
   getGapCenterY() {
-    const center = this.topH + this.gap / 2;
+    const center = this.topH + this.gap / 2 + (this.cloudOffsetY ?? 0) / 2;
     return this.tower ? Math.min(center, this.tower.roofY - this.gap / 2) : center;
   }
 }

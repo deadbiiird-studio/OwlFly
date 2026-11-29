@@ -1,8 +1,11 @@
 import { GAME, OBSTACLE, SPAWN } from "../core/constants.js";
 import { ObstaclePair } from "../engine/entities/obstaclePair.js";
 
+export const SKYLINE_DESIGN = Object.freeze({ minShiftFraction: 0.75, cloudTravel: 24 });
+
 export class Spawner {
-  constructor(rng, difficulty) {
+  constructor(rng, difficulty, design = SKYLINE_DESIGN) {
+    this.design = { ...SKYLINE_DESIGN, ...design };
     this.rng = rng;
     this.difficulty = difficulty;
 
@@ -87,6 +90,10 @@ export class Spawner {
       gap,
       speed,
       towerHeight,
+      sequenceId: this._spawnCount,
+      cloudMotion: towerHeight === null && !inOpening && !isEasy && this.design.cloudTravel > 0
+        ? this._pickCloudMotion(center) : "still",
+      cloudTravel: this.design.cloudTravel,
       ...variants,
     });
 
@@ -155,7 +162,12 @@ export class Spawner {
       ? easyShift
       : maxShift;
 
-    let center = this._lastGapCenter + triangularStep(this.rng, baseShiftCap);
+    const step = triangularStep(this.rng, baseShiftCap);
+    const fraction = Math.max(0, Math.min(1, this.design.minShiftFraction));
+    const skylineStep = !inOpening && !isEasy && step !== 0
+      ? Math.sign(step) * Math.max(Math.abs(step), baseShiftCap * fraction)
+      : step;
+    let center = this._lastGapCenter + skylineStep;
 
     const spiceChance = inOpening ? 0 : (SPAWN.SPICE_CHANCE ?? 0.04);
     if (this.rng.range(0, 1) < spiceChance) {
@@ -176,6 +188,13 @@ export class Spawner {
     );
 
     return clamp(center, minCenter, maxCenter);
+  }
+
+  _pickCloudMotion(center) {
+    // Separate deterministic selection from the existing gameplay RNG stream.
+    const hash = Math.sin(center * 12.9898 + this._spawnCount * 78.233) * 43758.5453;
+    const modes = ["still", "drift", "surge", "oscillate"];
+    return modes[Math.floor((hash - Math.floor(hash)) * modes.length)];
   }
 
   _buildVariants({ inOpening, isEasy }) {

@@ -228,7 +228,7 @@ function drawTopCloudHazard(ctx, obstacle, bounds, frames, t, reducedMotion, the
       bounds.h * VISION_OBSTACLE_SCALE.cloudHeightFactor * clusterScale
     )
   );
-  const y = Math.max(0, bounds.y + bounds.h - clusterH);
+  const y = Math.max(0, bounds.y + bounds.h - clusterH) + (bounds.motionY ?? 0);
   const baseW =
     bounds.w * VISION_OBSTACLE_SCALE.cloudWidthFactor * (variant.widthScale ?? 1);
   const frame = pickIndexedFrame(frames, variant.frameIndex);
