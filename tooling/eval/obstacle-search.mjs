@@ -114,20 +114,22 @@ for (const design of candidates) {
   console.error(JSON.stringify({ design, eligible: result.eligible, score: result.score, reasons: result.reasons }));
 }
 ranked.sort((a, b) => Number(b.eligible) - Number(a.eligible) || b.score - a.score);
-const selected = ranked.find(c => c.eligible);
-let validation = null;
+const baselineRank = ranked.find(c => c.design.minShiftFraction === 0 && c.design.cloudTravel === 0);
+const selected = ranked.find(c => c.eligible && c.design.minShiftFraction > 0 && c.design.cloudTravel > 0 && c.score > baselineRank.score);
+let validation = null, holdoutBaseline = null;
 if (selected) {
   const ref = measure(baseline, holdout);
+  holdoutBaseline = rank(ref, ref);
   validation = rank(measure(selected.design, holdout), ref);
 }
-const winner = selected && validation?.eligible && validation.score > rank(measure(baseline, holdout), measure(baseline, holdout)).score
+const winner = selected && validation?.eligible && validation.score > holdoutBaseline.score
   ? selected.design : null;
 const report = {
   status: winner ? "candidate_for_human_review" : "no_improvement_verified",
   winner, provisional: selected?.design ?? null,
   trainSeeds: train, holdoutSeeds: holdout, bots, time,
   evaluated: ranked.length, stopReason: "finite grid exhausted",
-  ranked, validation,
+  ranked, validation, holdoutBaseline,
   caveats: ["Baseline is branch static-weather reference, not exact historical main.",
     "Geometry checks per-pair clearance, not proof of global reachability.",
     "Bots are skill proxies; human phone play and release regression are required.",
