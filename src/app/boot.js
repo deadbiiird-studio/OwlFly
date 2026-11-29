@@ -394,7 +394,6 @@ hit: audioCandidates("hit.wav"),
       </svg>
       <p class="brandName">SkyGlass Partners</p>
       <p class="brandPresents">Presents</p>
-      <button type="button" class="brandSkip">Skip intro</button>
     </div>`;
   const resumePanel = ensureUi("resumeFlight");
   resumePanel.className = "resumeFlight hidden";
@@ -439,7 +438,6 @@ hit: audioCandidates("hit.wav"),
     });
   }
 
-  bindOverlayButton(intro.querySelector("button"), finishIntro);
   bindOverlayButton(resumePanel.querySelector("button"), resumeFlight);
 
   function syncActivity() {
