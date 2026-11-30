@@ -85,26 +85,41 @@ test("brand cue is a deterministic 1.1 second offline PCM wave", () => {
   assert.ok(a.slice(44).some(v => v !== 0));
 });
 
-test("brand cue has a smooth envelope and a low E3 fundamental", () => {
+test("glass streaks have independent silent gaps and match facet reveal delays", () => {
   const wave = new DataView(makeBrandIntroWave());
-  const count = (wave.byteLength - 44) / 2;
   const sample = i => wave.getInt16(44 + 2 * i, true) / 32768;
-  assert.equal(sample(0), 0);
-  assert.equal(sample(count - 1), 0);
-  let peak = 0;
-  for (let i = 0; i < count; i++) peak = Math.max(peak, Math.abs(sample(i)));
-  assert.ok(peak > 0.15 && peak < 0.8);
-  const power = freq => {
-    let re = 0, im = 0;
-    for (let i = 2400; i < 12000; i++) {
-      const phase = 2 * Math.PI * freq * i / 24000;
-      re += sample(i) * Math.cos(phase);
-      im += sample(i) * Math.sin(phase);
-    }
-    return re * re + im * im;
+  const peak = (from, to) => {
+    let max = 0;
+    for (let i = Math.round(from * 24000); i < Math.round(to * 24000); i++) max = Math.max(max, Math.abs(sample(i)));
+    return max;
   };
-  assert.ok(power(164.81) > 4 * power(329.62));
-  assert.ok(power(164.81) > 10 * power(523.25));
+  const css = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
+  for (const [index, start] of [0.04, 0.25, 0.46].entries()) {
+    const rule = css.match(new RegExp("\\.brandFacet" + (index + 1) + " \\{[^}]*animation-delay: ([0-9.]+)s"));
+    assert.ok(rule);
+    assert.equal(Number(rule[1]), start);
+    assert.ok(peak(start, start + 0.15) > 0.15);
+    assert.ok(peak(start, start + 0.15) < 0.8);
+  }
+  for (const [from, to] of [[0, 0.04], [0.22, 0.25], [0.43, 0.46], [0.76, 1.1]]) {
+    assert.equal(peak(from, to), 0);
+  }
+  assert.match(css, /brandWaiting.*animation-play-state: paused/);
+});
+
+test("brand sound anchors the reveal to playback only once", () => {
+  let starts = 0;
+  const media = { play: () => Promise.resolve(), pause() {}, removeAttribute() {}, load() {} };
+  const cue = new BrandIntroSound({ createMedia: () => media, createURL: () => "blob:test", revokeURL() {} });
+  assert.equal(cue.play({}, () => { starts++; }), true);
+  assert.equal(starts, 0);
+  const playing = media.onplaying;
+  playing();
+  assert.equal(starts, 1);
+  assert.equal(media.onplaying, null);
+  cue.stop();
+  playing();
+  assert.equal(starts, 1);
 });
 
 test("intro is automatic, with no skip control in source or production bundle", () => {
