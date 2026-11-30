@@ -380,10 +380,11 @@ hit: audioCandidates("hit.wav"),
   let needsResume = false;
   let activityEpoch = 0;
   let introTimer = 0;
+  let introStartTimer = 0;
   const introSound = new BrandIntroSound();
 
   const intro = ensureUi("brandIntro");
-  intro.className = "brandIntro hidden";
+  intro.className = "brandIntro brandWaiting hidden";
   intro.innerHTML = `
     <div class="brandIntroContent">
       <svg class="brandEmblem" viewBox="0 0 120 112" aria-hidden="true" focusable="false">
@@ -394,7 +395,6 @@ hit: audioCandidates("hit.wav"),
       </svg>
       <p class="brandName">SkyGlass Partners</p>
       <p class="brandPresents">Presents</p>
-      <button type="button" class="brandSkip">Skip intro</button>
     </div>`;
   const resumePanel = ensureUi("resumeFlight");
   resumePanel.className = "resumeFlight hidden";
@@ -403,6 +403,7 @@ hit: audioCandidates("hit.wav"),
   function finishIntro() {
     if (state.mode !== "intro" || !foreground) return;
     clearTimeout(introTimer);
+    clearTimeout(introStartTimer);
     introSound.stop();
     intro.classList.add("hidden");
     input.requireFreshPress();
@@ -414,7 +415,24 @@ hit: audioCandidates("hit.wav"),
     if (state.mode !== "intro" || !foreground) return;
     const reduced = settings.reducedMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     intro.classList.toggle("brandReduced", !!reduced);
-    introSound.play(settings);
+    const startEpoch = activityEpoch;
+    const startReveal = () => {
+      if (!foreground || state.mode !== "intro" || startEpoch !== activityEpoch) return;
+      clearTimeout(introStartTimer);
+      intro.classList.remove("brandWaiting");
+    };
+    clearTimeout(introStartTimer);
+    // Anchor the CSS timeline to actual media playback. A silent fallback keeps
+    // browser autoplay restrictions or a slow media start from delaying the intro.
+    if (introSound.play(settings, startReveal)) {
+      introStartTimer = setTimeout(() => {
+        if (!intro.classList.contains("brandWaiting")) return;
+        introSound.stop();
+        startReveal();
+      }, 200);
+    } else {
+      startReveal();
+    }
     introTimer = setTimeout(finishIntro, reduced ? 1200 : 2500);
   }
 
@@ -439,7 +457,6 @@ hit: audioCandidates("hit.wav"),
     });
   }
 
-  bindOverlayButton(intro.querySelector("button"), finishIntro);
   bindOverlayButton(resumePanel.querySelector("button"), resumeFlight);
 
   function syncActivity() {
@@ -450,6 +467,7 @@ hit: audioCandidates("hit.wav"),
     input.clearHeld();
     if (!active) {
       clearTimeout(introTimer);
+      clearTimeout(introStartTimer);
       introSound.stop();
       music.stop();
       audio.setActive(false);
