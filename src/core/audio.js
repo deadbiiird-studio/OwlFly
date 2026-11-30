@@ -4,7 +4,7 @@
 // - WebAudio for low-latency SFX when available
 // - HTMLAudio pool fallback (covers slow decode + older WebViews)
 
-// Offline, deterministic single-tone studio cue. A separate media element is
+// Offline, deterministic three-streak studio cue. A separate media element is
 // explicitly stopped on background or completion; no music loop.
 export function makeBrandIntroWave() {
   const rate = 24000, length = Math.round(rate * 1.1);
@@ -17,19 +17,30 @@ export function makeBrandIntroWave() {
   view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true);
   view.setUint16(32, 2, true); view.setUint16(34, 16, true);
   tag(36, "data"); view.setUint32(40, length * 2, true);
-  // One resonant E3 tone: warm fundamental, soft octave, fading glass shimmer.
-  const root = 164.81, tau = 2 * Math.PI, duration = length / rate;
+  // Three separated, upward glass sweeps, aligned to the CSS facet reveal delays.
+  const streaks = [
+    [0.04, 0.18, 740, 1080],
+    [0.25, 0.18, 920, 1380],
+    [0.46, 0.30, 1150, 1720],
+  ];
+  const tau = 2 * Math.PI;
   for (let i = 0; i < length; i++) {
-    const t = i / rate;
-    const attack = Math.min(1, t / 0.07);
-    const release = Math.min(1, (duration - t - 1 / rate) / 0.20);
-    const env = attack * Math.exp(-2.6 * t) * Math.max(0, release);
-    const phase = tau * root * t;
-    const sample = env * (
-      0.48 * Math.sin(phase) +
-      0.19 * Math.sin(2 * phase) +
-      0.09 * Math.exp(-3.0 * t) * Math.sin(3.01 * phase)
-    );
+    const time = i / rate;
+    let sample = 0;
+    for (const [start, duration, from, to] of streaks) {
+      const t = time - start;
+      if (t <= 0 || t >= duration) continue;
+      const u = t / duration;
+      const attack = Math.sin(Math.PI * 0.5 * Math.min(1, t / 0.012)) ** 2;
+      const release = Math.sin(Math.PI * 0.5 * Math.min(1, (duration - t) / 0.055)) ** 2;
+      const env = attack * release * Math.exp(-2.8 * u);
+      const phase = tau * (from * t + (to - from) * t * t / (2 * duration));
+      sample += env * (
+        0.32 * Math.sin(phase) +
+        0.13 * Math.exp(-2 * u) * Math.sin(2.03 * phase) +
+        0.055 * Math.exp(-4 * u) * Math.sin(3.17 * phase)
+      );
+    }
     view.setInt16(44 + i * 2, Math.round(Math.max(-1, Math.min(1, sample)) * 32767), true);
   }
   return wave;
@@ -44,7 +55,7 @@ export class BrandIntroSound {
     this.media = null;
     this.url = null;
   }
-  play(settings) {
+  play(settings, onPlaying) {
     if (this.attempted) return false;
     this.attempted = true;
     const volume = clamp01((settings.audio?.master ?? 1) * (settings.audio?.sfx ?? 1) * 0.65);
@@ -55,13 +66,20 @@ export class BrandIntroSound {
       this.media.src = this.url;
       this.media.volume = volume;
       this.media.loop = false;
-      const pending = this.media.play();
+      const media = this.media;
+      media.onplaying = () => {
+        if (this.media !== media) return;
+        media.onplaying = null;
+        onPlaying?.();
+      };
+      const pending = media.play();
       pending?.catch(() => this.stop()); // browsers may disallow autoplay
       return true;
     } catch { this.stop(); return false; }
   }
   stop() {
     if (this.media) {
+      this.media.onplaying = null;
       try { this.media.pause(); this.media.currentTime = 0; this.media.removeAttribute("src"); this.media.load(); } catch {}
       this.media = null;
     }
