@@ -573,6 +573,7 @@ input[type="range"] {
   text-transform: uppercase;
   animation: brandReveal 0.7s 0.65s ease both;
 }
+.brandWaiting * { animation-play-state: paused !important; }
 .brandReduced *, .brandReduced *::before { animation: none !important; }
 @keyframes brandReveal { from { opacity: 0; } to { opacity: 1; } }
 .resumeFlight {
