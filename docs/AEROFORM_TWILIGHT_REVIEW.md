@@ -29,3 +29,14 @@ Implement the owner-selected Aeroform Twilight direction on the public site and 
 3. After merge, verify deployed owlfly.app and play.html on real phone; confirm intro, Fly, countdown/start/restart, tap/hold/release, audio lifecycle and return-to-menu. Confirm visual parity in debug APK before signing.
 4. Android distribution requires a new release build with an eligible version code, signing and Play Console upload/review. No Play upload or version bump performed in this UI-only PR. Existing closed-testing app remains unchanged until a release is installed.
 5. If regressions arise, revert the PR and redeploy/rebuild from prior main. Never merge old UI or gameplay drafts indiscriminately.
+
+## CI correction — December 10, 2026 (Central)
+
+Initial PR #46 commit 77e0e33 passed Android debug packaging and gameplay regression. Two verification jobs failed:
+
+- [Public audit](https://github.com/deadbiiird-studio/OwlFly/actions/runs/48680958593/job/149748037703): the branch push ran a live-domain check before deployment. The apex home, player, game and privacy all returned HTTP 200; the deployed homepage was still the previous design. The audit now has a candidate-only PR job and retains a strict live audit after successful main deployment (or manual main dispatch), including the new wordmark and game bundle markers.
+- [iOS simulator](https://github.com/deadbiiird-studio/OwlFly/actions/runs/48680964066/job/149631373976): the [uploaded screenshot](https://github.com/deadbiiird-studio/OwlFly/actions/runs/48680964066/artifacts/16473009954) was inspected and visibly shows the complete Twilight menu with Fly. The old Vision OCR gate was searching for obsolete Start Flight text. The updated gate recognizes the standalone Fly label in the expected control region and logs recognized text; it still fails if the label is absent. iOS package checks now byte-compare the four new SVG assets too. A fresh macOS run must confirm OCR and the subsequent device archive; neither is claimed complete.
+- The audit also reported a certificate hostname mismatch for www.owlfly.app, previously informational. Apex owlfly.app returned HTTP 200 over HTTPS. DNS/certificate settings were not changed.
+- No game runtime or menu art was modified in this CI correction. The failed checks were not bypassed; the checks now target the correct release phase and actual UI.
+
+Local correction verification: candidate shell gate passed; 106/106 full tests passed; shell syntax and git diff checks passed.

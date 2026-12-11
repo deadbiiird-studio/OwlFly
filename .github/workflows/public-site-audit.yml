@@ -5,16 +5,50 @@ on:
   workflow_run:
     workflows: ["Deploy OwlFly to GitHub Pages"]
     types: [completed]
-  push:
+  pull_request:
     paths:
       - ".github/workflows/public-site-audit.yml"
+      - ".github/workflows/deploy-pages.yml"
+      - "web/**"
+      - "src/**"
+      - "tooling/build.mjs"
 
 permissions:
   contents: read
 
 jobs:
+  candidate:
+    if: github.event_name == 'pull_request'
+    name: Verify candidate website assets (before deployment)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build and inspect candidate website
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm run build
+          node --test tests/twilight-menu.test.mjs
+          grep -Fq 'assets/brand/twilight-wordmark.svg' web/home.html
+          grep -Fq 'href="./play.html"' web/home.html
+          grep -Fq 'href="./privacy.html"' web/home.html
+          grep -Fq 'id="game"' web/index.html
+          grep -Fq 'ROUND_COUNTDOWN_SECONDS = 3' web/game.js
+          grep -Fq 'playCountdownTone(3)' web/game.js
+          grep -Fq 'AUTO_FLAP_INTERVAL = 0.20' web/game.js
+          grep -Fq 'TOWER_HEIGHTS: [290, 360, 448, 532, 441, 352, 260]' web/game.js
+          for asset in twilight-wordmark twilight-scene twilight-scene-wide twilight-fly; do
+            test -s "web/assets/brand/$asset.svg"
+          done
+          echo "Candidate verified. Live audit runs after successful main deployment." >> "$GITHUB_STEP_SUMMARY"
+
   audit:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    # Never compare an unmerged candidate with the currently deployed site.
+    if: (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     name: Check real domain without modifying it
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -33,6 +67,7 @@ jobs:
           curl -fsSL --retry 3 --retry-delay 2 --max-time 30 -D "$RUNNER_TEMP/owlfly-live/play.headers" -o "$RUNNER_TEMP/owlfly-live/play.html" -w 'PLAY: HTTP %{http_code}, %{url_effective}, IP %{remote_ip}\n' https://owlfly.app/play.html
           curl -fsSL --retry 3 --retry-delay 2 --max-time 30 -D "$RUNNER_TEMP/owlfly-live/game.headers" -o "$RUNNER_TEMP/owlfly-live/game.js" -w 'GAME: HTTP %{http_code}, %{url_effective}, IP %{remote_ip}\n' https://owlfly.app/game.js
           curl -fsSL --retry 3 --retry-delay 2 --max-time 30 -o "$RUNNER_TEMP/owlfly-live/privacy.html" -w 'PRIVACY: HTTP %{http_code}\n' https://owlfly.app/privacy.html
+          curl -fsSL --retry 3 --retry-delay 2 --max-time 30 -o "$RUNNER_TEMP/owlfly-live/wordmark.svg" https://owlfly.app/assets/brand/twilight-wordmark.svg
           echo "--- Home response headers ---"
           head -n 24 "$RUNNER_TEMP/owlfly-live/home.headers"
           echo "--- Sizes and hashes ---"
@@ -47,6 +82,8 @@ jobs:
           set -euo pipefail
           dir="$RUNNER_TEMP/owlfly-live"
           grep -Fq 'assets/brand/twilight-wordmark.svg' "$dir/home.html" || { echo "::error::Live homepage is not the Aeroform Twilight landing page"; exit 1; }
+          grep -Fq '<title id="title">OwlFly</title>' "$dir/wordmark.svg" || { echo "::error::Live Twilight wordmark missing or invalid"; exit 1; }
+          grep -Fq 'twilight-wordmark.svg' "$dir/game.js" || { echo "::error::Live game does not use Twilight wordmark"; exit 1; }
           grep -Fq 'href="./play.html"' "$dir/home.html" || { echo "::error::Homepage does not link to web player"; exit 1; }
           grep -Fq 'id="game"' "$dir/play.html" || { echo "::error::Live web player HTML is missing"; exit 1; }
           grep -Fq 'ROUND_COUNTDOWN_SECONDS = 3' "$dir/game.js" || { echo "::error::Live game is missing 3-second countdown"; exit 1; }

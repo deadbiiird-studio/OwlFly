@@ -50,3 +50,25 @@ test("Public website keeps its guide, policy and player entry while sharing Twil
   assert.match(read(".github/workflows/deploy-pages.yml"), /cp web\/index\.html web\/play\.html/);
   assert.equal(JSON.parse(read("capacitor.config.json")).webDir, "web");
 });
+
+test("candidate verification and live deployment audit are separate gates", () => {
+  const audit = read(".github/workflows/public-site-audit.yml");
+  assert.match(audit, /pull_request:/);
+  assert.doesNotMatch(audit, /^  push:/m);
+  assert.match(audit, /candidate:\s+if: github.event_name == 'pull_request'/);
+  assert.match(audit, /github.event.workflow_run.conclusion == 'success'/);
+  assert.match(audit, /github.event.workflow_run.head_branch == 'main'/);
+  assert.match(audit, /github.event_name == 'workflow_dispatch' && github.ref == 'refs\/heads\/main'/);
+  assert.match(audit, /https:\/\/owlfly.app\/assets\/brand\/twilight-wordmark.svg/);
+});
+
+test("iOS visual gate checks current Fly control and bundled Twilight assets", () => {
+  const recognition = read("ios/ci/recognize-menu.swift");
+  assert.match(recognition, /regionOfInterest/);
+  assert.match(recognition, /Fly\(\?:/);
+  assert.doesNotMatch(recognition, /Start Flight/);
+  assert.match(read("ios/ci/simulator.sh"), /recognize-menu.*owlfly-iphone\.png/);
+  for (const asset of ["twilight-wordmark","twilight-scene","twilight-scene-wide","twilight-fly"]) {
+    assert.ok(read("ios/ci/check-app.sh").includes(asset + ".svg"));
+  }
+});
