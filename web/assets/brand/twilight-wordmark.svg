@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 355" role="img" aria-labelledby="title">
+<title id="title">OwlFly</title>
+<defs>
+ <linearGradient id="silver" x1="0%" y1="0%" x2="15%" y2="100%" gradientUnits="objectBoundingBox"><stop stop-color="#fff"/><stop offset=".39" stop-color="#e7eaff"/><stop offset=".52" stop-color="#9e8ed8"/><stop offset=".8" stop-color="#f5e7ff"/><stop offset="1" stop-color="#a575eb"/></linearGradient>
+ <linearGradient id="amber" x1="0%" y1="0%" x2="20%" y2="100%" gradientUnits="objectBoundingBox"><stop stop-color="#fff6ab"/><stop offset=".31" stop-color="#ffcf53"/><stop offset=".55" stop-color="#f57a09"/><stop offset=".83" stop-color="#ffb521"/><stop offset="1" stop-color="#ffec80"/></linearGradient>
+ <linearGradient id="arc"><stop stop-color="#f7eaff"/><stop offset=".55" stop-color="#bca8ff"/><stop offset="1" stop-color="#8643e0" stop-opacity=".1"/></linearGradient>
+ <linearGradient id="trail"><stop stop-color="#a863ff"/><stop offset=".65" stop-color="#fb9aff"/><stop offset="1" stop-color="#fdd7ff" stop-opacity=".15"/></linearGradient>
+ <linearGradient id="goldTrail"><stop stop-color="#fa5c17"/><stop offset=".68" stop-color="#ffdb56"/><stop offset="1" stop-color="#ffdd64" stop-opacity=".2"/></linearGradient>
+ <g id="owl" fill-rule="evenodd">
+  <path d="M96 94 C47 94 15 132 15 183 C15 236 49 260 94 255 C143 250 174 213 174 165 C174 117 145 88 96 94 Z M95 123 C120 119 137 137 136 166 C135 201 119 226 94 229 C68 232 52 214 53 183 C54 149 69 126 95 123 Z"/>
+  <path d="M172 151 L206 151 L219 213 L250 151 L279 151 L292 212 L320 148 L357 148 L308 244 L275 244 L259 190 L231 245 L197 245 Z"/>
+  <path d="M349 105 L386 96 L363 211 Q360 226 373 226 L379 225 L375 244 Q357 251 341 244 Q325 238 330 217 Z"/>
+ </g>
+ <g id="fly">
+  <path d="M399 104 L500 104 L494 135 L429 135 L420 168 L476 168 L470 198 L414 198 L403 243 L365 243 Z"/>
+  <path d="M505 99 L541 90 L516 213 Q513 227 525 227 L532 226 L527 244 Q509 252 493 244 Q478 238 482 218 Z"/>
+  <path d="M541 148 L576 148 L585 204 L622 147 L660 147 L597 251 C575 289 545 303 501 301 L484 275 C526 278 548 269 561 245 Z"/>
+ </g>
+</defs>
+<path fill="url(#arc)" d="M29 119 Q215 -36 626 53 Q355 2 29 119Z"/>
+<path fill="#b45ef4" opacity=".85" d="M120 102 Q345 1 611 70 Q365 39 120 102Z"/>
+<g transform="translate(55 1) skewX(-11)">
+ <g transform="translate(4 7)" stroke="#1b103f" stroke-width="9" stroke-linejoin="round"><use href="#owl" fill="#50418d"/><use href="#fly" fill="#a63809"/></g>
+ <use href="#owl" fill="url(#silver)" stroke="#f0e7ff" stroke-width="1.6" stroke-linejoin="round"/>
+ <use href="#fly" fill="url(#amber)" stroke="#ffe0a4" stroke-width="1.6" stroke-linejoin="round"/>
+</g>
+<path fill="url(#trail)" d="M77 312 Q228 238 524 257 Q294 262 77 312Z"/>
+<path fill="url(#trail)" d="M115 331 Q287 269 478 274 Q287 287 115 331Z"/>
+<path fill="url(#goldTrail)" d="M166 347 Q305 292 434 293 Q292 309 166 347Z"/>
+</svg>

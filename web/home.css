@@ -7,3 +7,63 @@
 @media(max-width:980px){.hero{grid-template-columns:1fr;gap:0;padding-top:25px;padding-bottom:40px}.hero-copy{text-align:center;justify-self:center;padding-bottom:5px}.hero-copy .eyebrow,.hero-actions{justify-content:center}.hero-description{margin-inline:auto}.hero-art{max-width:580px;height:450px;justify-self:center}.hero h1{font-size:clamp(3.5rem,10vw,5.7rem)}.city{left:0;right:0}.moon{right:21%}.guide-section{padding-top:65px}}
 @media(max-width:650px){.site-header{height:75px;padding-inline:18px}.brand{font-size:1.12rem}.brand img{width:40px;height:40px}.brand small{font-size:.42rem}.site-header nav{gap:0}.nav-guide{display:none}.nav-play{padding:11px 12px;font-size:.74rem}.hero{min-height:0;padding:30px 20px 52px}.hero h1{font-size:clamp(3.3rem,12.5vw,5rem);margin:18px 0 17px}.hero-description{font-size:.95rem;line-height:1.7}.hero-actions{gap:9px}.button{padding:13px 19px;min-height:50px;font-size:.84rem}.hero-note{font-size:.7rem}.hero-art{height:340px;margin-top:8px;max-width:410px}.moon{width:180px;right:18%;top:7%}.hero-owl{width:55%;left:23%;top:25%}.city{bottom:0;height:128px}.cloud{max-width:110px}.flight-ring{top:6%}.guide-section{padding:62px 20px 68px}.guide-grid{grid-template-columns:1fr;gap:12px;margin-top:29px}.guide-card{min-height:0;padding:23px}.guide-icon{margin:15px 0 10px}.last-call{margin:0 20px 58px;flex-direction:column;align-items:flex-start;padding:30px}.site-footer{flex-wrap:wrap;padding:26px 20px;gap:14px}.site-footer span{order:3;width:100%}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.hero-owl,.cloud{animation:none}.button{transition:none}}
+
+/* Shared Aeroform Twilight brand on the public site; guide and privacy remain available. */
+.site-shell { background: linear-gradient(180deg,#100b2e,#17102f 65%,#100b27); }
+.hero.twilightHome {
+  max-width: none;
+  min-height: min(840px, max(470px, 82vh));
+  display: grid;
+  grid-template-columns: 1fr;
+  place-items: center;
+  padding: 26px max(20px,env(safe-area-inset-right)) 44px max(20px,env(safe-area-inset-left));
+  background: url("./assets/brand/twilight-scene.svg") center center / cover no-repeat, radial-gradient(ellipse,#392078,#100b2d 72%);
+}
+.twilightHome .hero-copy { width: min(100%,520px); padding: 0; text-align: center; }
+.twilightHome h1 { margin: 0; line-height: 1; }
+.homeWordmark { width: min(100%,480px); height: auto; display: block; margin: auto; filter: drop-shadow(0 8px 9px #100924b0); }
+.twilightHome .hero-actions { justify-content: center; margin-top: clamp(12px,4vh,36px); }
+.twilightHome .twilightFly {
+  width: min(78%,300px);
+  min-height: 60px;
+  padding: 10px 24px;
+  border: 3px solid #ffbe51;
+  border-radius: 22px;
+  color: #fff3e9;
+  background: linear-gradient(165deg,#5b388b,#1f1547 48%,#381436);
+  box-shadow: 0 0 0 2px #a84c15,0 0 18px #f18d30a0,inset 0 0 10px #d9853950;
+  font-size: clamp(1.65rem,7vw,2.5rem);
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -.03em;
+}
+.twilightFly span { font-size: .63em; color: #ffe2a0; }
+.homeIntro {
+  position: fixed; inset: 0; z-index: 100; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; color: #f5deb0;
+  background: radial-gradient(ellipse at 50% 38%,#33205e,#160e37 48%,#09071e);
+  animation: homeIntroDismiss 1.2s both;
+}
+.homeIntro svg { width: 100px; height: auto; margin-bottom: 12px; }
+.homeIntro svg path { animation: homeFacet .35s both; }
+.homeIntro svg path:nth-child(1) { animation-delay:.04s; }
+.homeIntro svg path:nth-child(2) { animation-delay:.25s; }
+.homeIntro svg path:nth-child(3) { animation-delay:.46s; }
+.homeIntro svg path:nth-child(4) { animation-delay:.5s; }
+@keyframes homeFacet { from { opacity:0; } to { opacity:1; } }
+.homeIntro span { font-size: 1.25rem; letter-spacing: .16em; text-transform: uppercase; }
+.homeIntro small { font-size: .75rem; letter-spacing: .32em; text-transform: uppercase; }
+@keyframes homeIntroDismiss { 0%,65% { opacity:1; visibility:visible; } 100% { opacity:0; visibility:hidden; } }
+body:focus-within .homeIntro { display:none; }
+@media (min-aspect-ratio:1/1) { .hero.twilightHome { background-image:url("./assets/brand/twilight-scene-wide.svg"),radial-gradient(ellipse,#392078,#100b2d 72%); background-size:cover,cover; background-position:center bottom,center; } }
+@media (max-height:420px) and (min-aspect-ratio:1/1) { .hero.twilightHome { min-height:360px; } .homeWordmark { width:min(100%,340px); } }
+@media (prefers-reduced-motion:reduce) { .homeIntro { display:none; } .twilightFly { transition:none; } }
+.twilightHome .twilightFly, .twilightHome .twilightFly:hover {
+  border:0; border-radius:12px;
+  background:url("./assets/brand/twilight-fly.svg") center / 100% 100% no-repeat;
+  box-shadow:none;
+  filter:drop-shadow(0 0 8px #ff851caa) drop-shadow(0 5px 5px #130b35aa);
+}
+
+@media(max-width:650px){ .site-header .nav-guide { display:inline-block; } }

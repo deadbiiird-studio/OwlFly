@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/owlfly-live"
-          grep -Fq 'A little owl.' "$dir/home.html" || { echo "::error::Live homepage is not the illustrated OwlFly landing page"; exit 1; }
+          grep -Fq 'assets/brand/twilight-wordmark.svg' "$dir/home.html" || { echo "::error::Live homepage is not the Aeroform Twilight landing page"; exit 1; }
           grep -Fq 'href="./play.html"' "$dir/home.html" || { echo "::error::Homepage does not link to web player"; exit 1; }
           grep -Fq 'id="game"' "$dir/play.html" || { echo "::error::Live web player HTML is missing"; exit 1; }
           grep -Fq 'ROUND_COUNTDOWN_SECONDS = 3' "$dir/game.js" || { echo "::error::Live game is missing 3-second countdown"; exit 1; }
