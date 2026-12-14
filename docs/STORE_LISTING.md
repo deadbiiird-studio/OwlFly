@@ -1,14 +1,28 @@
-# Store Listing Draft
+# OwlFly — production store listing draft
+
+Status: proposed copy for owner review; not submitted to a store.
 
 ## Title
-OwlFly: Cactus Run
+OwlFly
 
 ## Short description
-Tap to fly. Dodge cactus gates. Beat your high score.
+Tap, hold and glide through a city sky. How far can you fly?
 
 ## Full description
-OwlFly is a fast, addictive endless flyer where you guide a fearless owl through cactus gates in the desert sky.
-Simple controls, smooth performance, and a difficulty curve designed to keep you confident while pushing your reflexes.
+Take flight in OwlFly, a quick endless arcade game set above a changing city skyline.
 
-## Keywords
-endless, arcade, tap, fly, score, casual
+Tap to flap, hold to climb, and release to descend. Read the gaps between buildings and clouds, find your rhythm, and try to beat your best score. A countdown gives you a moment to get ready at the start of each flight.
+
+- Simple one-touch flight controls.
+- A changing skyline and increasingly challenging routes.
+- Short, replayable flights and personal best scores.
+- Unlockable sky themes and achievements.
+
+Find your rhythm. Take flight.
+
+## Presentation and submission checks
+- Use screenshots captured from the actual approved production candidate, not concept art.
+- Target audience direction: teens and older (13+); confirm actual Play Console declarations and content rating independently.
+- Proposed brand line for review: “From a bird’s-eye view.” Do not imply a first-person camera.
+- Do not make unverified privacy, monetization, availability or performance claims.
+- Public privacy page: https://owlfly.app/privacy.html — verify accessibility in the app and live site before submission.

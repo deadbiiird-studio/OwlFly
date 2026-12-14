@@ -16,8 +16,11 @@ request.recognitionLanguages = ["en-US"]
 request.regionOfInterest = CGRect(x: 0.15, y: 0.17, width: 0.70, height: 0.31)
 try VNImageRequestHandler(url: screenshot).perform([request])
 let text = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
-let menuVisible = text.contains { line in
-    line.range(of: #"^\s*Fly(?:\s*[▶►▸>])?\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
+func isFlyControl(_ line: String) -> Bool {
+    // Vision may transcribe the adjacent play triangle as a bullet (observed in CI).
+    // Keep the match anchored: unrelated sentences or a wordmark cannot pass.
+    line.range(of: #"^\s*Fly(?:\s*[▶►▸>•·])?\s*$"#, options: [.regularExpression, .caseInsensitive]) != nil
 }
+let menuVisible = text.contains(where: isFlyControl)
 print("Fly control region OCR: \(text)")
 exit(menuVisible ? 0 : 1)
