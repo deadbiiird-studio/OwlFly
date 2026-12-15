@@ -8,7 +8,8 @@ export class HudUI {
     this._onToggleMute = null;
   }
 
-  show({ muted = false, onToggleMute } = {}) {
+  show({ muted = false, best = 0, onToggleMute, onMenu } = {}) {
+    clearTimeout(this._toastTimer);
     this._onToggleMute = onToggleMute || null;
 
     this.el.classList.remove("hidden");
@@ -17,9 +18,11 @@ export class HudUI {
         <div class="hudScore">
           <span class="hudLabel">Score</span>
           <strong class="scorePill" id="scorePill">0</strong>
+          <span class="hudLabel" id="bestScore" aria-label="Best score">Best ${best}</span>
         </div>
 
         <div class="hudActions">
+          <button type="button" class="hudIconBtn" id="flightMenuBtn" aria-label="Return to menu">⌂</button>
           <button type="button" class="hudIconBtn" id="muteBtn" aria-label="Toggle mute">
             ${muted ? "🔇" : "🔊"}
           </button>
@@ -34,10 +37,16 @@ export class HudUI {
     this._toastEl = this.el.querySelector("#toast");
 
     this._muteBtn?.addEventListener("click", () => this._onToggleMute?.());
+    this.el.querySelector("#flightMenuBtn")?.addEventListener("click", () => onMenu?.());
   }
 
   setScore(score) {
     if (this._pill) this._pill.textContent = String(score);
+  }
+
+  setBest(best) {
+    const el = this.el.querySelector("#bestScore");
+    if (el) el.textContent = `Best ${best}`;
   }
 
   setMuted(muted) {
