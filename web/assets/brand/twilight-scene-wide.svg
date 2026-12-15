@@ -1,10 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700">
-<style>
-.cloud-drift { animation: drift 18s ease-in-out infinite alternate; }
-.cloud-drift.slow { animation-duration: 24s; animation-direction: alternate-reverse; }
-@keyframes drift { from { transform: translateX(-5px); } to { transform: translateX(12px); } }
-@media (prefers-reduced-motion: reduce) { .cloud-drift { animation: none; } }
-</style>
+
 <defs>
  <linearGradient id="sky" x2="0%" y2="100%"><stop stop-color="#09072c"/><stop offset=".46" stop-color="#16104d"/><stop offset=".76" stop-color="#392178"/><stop offset="1" stop-color="#a13a9e"/></linearGradient>
  <radialGradient id="moon"><stop stop-color="#fffaf8"/><stop offset=".75" stop-color="#f0dcff"/><stop offset="1" stop-color="#cbb1ff"/></radialGradient>

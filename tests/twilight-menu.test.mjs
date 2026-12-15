@@ -33,7 +33,9 @@ test("Twilight art is local, small, responsive and isolated to the entrance", ()
   assert.match(style, /@media \(min-aspect-ratio: 1\/1\)/);
   assert.match(style, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(homeStyle, /twilight-scene-wide\.svg/);
-  assert.match(read("web/assets/brand/twilight-scene.svg"), /prefers-reduced-motion: reduce/);
+  for (const asset of ["twilight-scene.svg", "twilight-scene-wide.svg"]) {
+    assert.doesNotMatch(read("web/assets/brand/" + asset), /animation\s*:|<animate\b/);
+  }
 });
 
 test("Public website keeps its guide, policy and player entry while sharing Twilight branding", () => {
@@ -46,7 +48,7 @@ test("Public website keeps its guide, policy and player entry while sharing Twil
   assert.match(home, /href="\.\/privacy\.html"/);
   assert.match(home, /assets\/icons\/icon-192\.png/);
   assert.match(home, /class="homeIntro" aria-hidden="true"/);
-  assert.match(read("web/home.css"), /homeIntroDismiss 1\.2s both/);
+  assert.match(read("web/home.css"), /homeIntroDismiss \.8s both/);
   assert.match(read(".github/workflows/deploy-pages.yml"), /cp web\/index\.html web\/play\.html/);
   assert.equal(JSON.parse(read("capacitor.config.json")).webDir, "web");
 });
@@ -74,17 +76,23 @@ test("iOS visual gate checks current Fly control and bundled Twilight assets", (
 });
 
 
-test("Cinematic entrance uses the same independent identity on site and player", () => {
-  const tagline = "From a bird’s-eye view.";
-  for (const [name, pattern] of [
-    ["src/app/boot.js", /<p class="brandName">([^<]+)<\/p>/],
-    ["web/game.js", /<p class="brandName">([^<]+)<\/p>/],
-    ["web/home.html", /<span>(From a bird’s-eye view\.)<\/span>/],
-  ]) {
-    const source = read(name);
-    assert.equal(source.match(pattern)?.[1], tagline, name);
-    assert.doesNotMatch(source, /SkyGlass Partners<\/(p|span)>/);
-  }
-  assert.match(read("web/style.css"), /\.brandReduced \*/);
-  assert.match(read("web/home.css"), /prefers-reduced-motion:reduce/);
+test("Minimal silent mark and decorative menu flight preserve countdown handoff", () => {
+  const menu = read("src/ui/menu.js");
+  const boot = read("src/app/boot.js");
+  const style = read("web/style.css");
+  assert.match(menu, /menuFlightTrack" aria-hidden="true"/);
+  assert.match(menu, /beginDeparture\(\)/);
+  assert.match(menu, /cancelDeparture\(\)/);
+  assert.match(menu, /setTimeout\(finish, 1100\)/);
+  assert.match(boot, /Promise\.all\(\[spritesReady, soundReady, departure\]\)/);
+  assert.match(boot, /uiMenu\.setFlightActive\(active\)/);
+  assert.match(boot, /setTimeout\(finishIntro, reduced \? 350 : 800\)/);
+  assert.doesNotMatch(boot, /introSound\.play|brandName/);
+  assert.match(style, /menuOwlAcross 7s linear infinite/);
+  assert.match(style, /menuOwlReturn 1\.1s linear both/);
+  assert.match(style, /scaleX\(-1\)/);
+  assert.match(style, /prefers-reduced-motion: reduce/);
+  assert.match(read("web/home.html"), /class="homeIntro" aria-hidden="true"/);
+  assert.doesNotMatch(read("web/home.html"), /From a bird’s-eye view\./);
+  for (let i=0; i<3; i++) assert.ok(existsSync(file("web/assets/sprites/owl_frame_" + i + ".png")));
 });

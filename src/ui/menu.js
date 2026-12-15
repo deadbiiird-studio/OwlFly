@@ -14,6 +14,7 @@ export class MenuUI {
     this._toastTimer = 0;
 
     this._startHotkeys = null;
+    this._departure = null;
   }
 
   show({
@@ -34,6 +35,7 @@ export class MenuUI {
     onResetAudio,
     onSelectTheme,
   }) {
+    this.cancelDeparture();
     this._onAudioChange = onAudioChange || null;
     this._onSelectTheme = onSelectTheme || null;
 
@@ -69,6 +71,7 @@ export class MenuUI {
     this.el.innerHTML = `
       <div class="panel menuPanel minimalMenu">
         ${!optionsOnly ? `
+          <div class="menuFlightTrack" aria-hidden="true"><div class="menuFlightOwl"></div></div>
           <div class="menuHero"><h1 class="title"><img class="twilightWordmark" src="./assets/brand/twilight-wordmark.svg" alt="OwlFly" width="720" height="355" /></h1></div>
           <div class="row startRow wideRow">
             <button type="button" class="primary big wideBtn" id="startBtn">Fly <span aria-hidden="true">▶</span></button>
@@ -226,6 +229,37 @@ export class MenuUI {
     this.setAudio(a);
   }
 
+  // Decorative flight only: the real game still owns movement and collision.
+  beginDeparture() {
+    const track = this.el.querySelector(".menuFlightTrack");
+    if (!track || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return Promise.resolve();
+    if (this._departure) return this._departure.promise;
+    const button = this.el.querySelector("#startBtn");
+    this.el.classList.add("menuDeparting");
+    if (button) button.disabled = true;
+    let finish;
+    const promise = new Promise(resolve => { finish = resolve; });
+    const timer = setTimeout(finish, 1100);
+    this._departure = { promise, finish, timer, button };
+    return promise;
+  }
+
+  cancelDeparture() {
+    const departure = this._departure;
+    this._departure = null;
+    this.el.classList.remove("menuDeparting");
+    if (departure) {
+      clearTimeout(departure.timer);
+      if (departure.button) departure.button.disabled = false;
+      departure.finish();
+    }
+  }
+
+  setFlightActive(active) {
+    this.el.classList.toggle("menuFlightPaused", !active);
+    if (!active) this.cancelDeparture();
+  }
+
   _attachStartHotkeys(onStart) {
     this._detachStartHotkeys();
 
@@ -269,6 +303,7 @@ export class MenuUI {
   }
 
   hide() {
+    this.cancelDeparture();
     this._detachStartHotkeys();
 
     this.el.classList.add("hidden");

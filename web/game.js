@@ -4152,6 +4152,7 @@ class MenuUI {
     this._toastTimer = 0;
 
     this._startHotkeys = null;
+    this._departure = null;
   }
 
   show({
@@ -4172,6 +4173,7 @@ class MenuUI {
     onResetAudio,
     onSelectTheme,
   }) {
+    this.cancelDeparture();
     this._onAudioChange = onAudioChange || null;
     this._onSelectTheme = onSelectTheme || null;
 
@@ -4207,6 +4209,7 @@ class MenuUI {
     this.el.innerHTML = `
       <div class="panel menuPanel minimalMenu">
         ${!optionsOnly ? `
+          <div class="menuFlightTrack" aria-hidden="true"><div class="menuFlightOwl"></div></div>
           <div class="menuHero"><h1 class="title"><img class="twilightWordmark" src="./assets/brand/twilight-wordmark.svg" alt="OwlFly" width="720" height="355" /></h1></div>
           <div class="row startRow wideRow">
             <button type="button" class="primary big wideBtn" id="startBtn">Fly <span aria-hidden="true">▶</span></button>
@@ -4364,6 +4367,37 @@ class MenuUI {
     this.setAudio(a);
   }
 
+  // Decorative flight only: the real game still owns movement and collision.
+  beginDeparture() {
+    const track = this.el.querySelector(".menuFlightTrack");
+    if (!track || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return Promise.resolve();
+    if (this._departure) return this._departure.promise;
+    const button = this.el.querySelector("#startBtn");
+    this.el.classList.add("menuDeparting");
+    if (button) button.disabled = true;
+    let finish;
+    const promise = new Promise(resolve => { finish = resolve; });
+    const timer = setTimeout(finish, 1100);
+    this._departure = { promise, finish, timer, button };
+    return promise;
+  }
+
+  cancelDeparture() {
+    const departure = this._departure;
+    this._departure = null;
+    this.el.classList.remove("menuDeparting");
+    if (departure) {
+      clearTimeout(departure.timer);
+      if (departure.button) departure.button.disabled = false;
+      departure.finish();
+    }
+  }
+
+  setFlightActive(active) {
+    this.el.classList.toggle("menuFlightPaused", !active);
+    if (!active) this.cancelDeparture();
+  }
+
   _attachStartHotkeys(onStart) {
     this._detachStartHotkeys();
 
@@ -4407,6 +4441,7 @@ class MenuUI {
   }
 
   hide() {
+    this.cancelDeparture();
     this._detachStartHotkeys();
 
     this.el.classList.add("hidden");
@@ -5018,11 +5053,9 @@ hit: audioCandidates("hit.wav"),
   let needsResume = false;
   let activityEpoch = 0;
   let introTimer = 0;
-  let introStartTimer = 0;
-  const introSound = new BrandIntroSound();
-
+ 
   const intro = ensureUi("brandIntro");
-  intro.className = "brandIntro brandWaiting hidden";
+  intro.className = "brandIntro hidden";
   intro.innerHTML = `
     <div class="brandIntroContent">
       <svg class="brandEmblem" viewBox="0 0 120 112" aria-hidden="true" focusable="false">
@@ -5031,8 +5064,7 @@ hit: audioCandidates("hit.wav"),
         <path class="brandFacet brandFacet3" d="M6 103 L60 72 L114 103 Z"/>
         <path class="brandOutline" d="M60 5 L114 103 L6 103 Z M60 5 V72 L6 103 M60 72 L114 103"/>
       </svg>
-      <p class="brandName">From a bird’s-eye view.</p>
-    </div>`;
+     </div>`;
   const resumePanel = ensureUi("resumeFlight");
   resumePanel.className = "resumeFlight hidden";
   resumePanel.innerHTML = '<button type="button" class="primary">Resume flight</button>';
@@ -5040,8 +5072,6 @@ hit: audioCandidates("hit.wav"),
   function finishIntro() {
     if (state.mode !== "intro" || !foreground) return;
     clearTimeout(introTimer);
-    clearTimeout(introStartTimer);
-    introSound.stop();
     intro.classList.add("hidden");
     input.requireFreshPress();
     toMenu();
@@ -5052,25 +5082,8 @@ hit: audioCandidates("hit.wav"),
     if (state.mode !== "intro" || !foreground) return;
     const reduced = settings.reducedMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     intro.classList.toggle("brandReduced", !!reduced);
-    const startEpoch = activityEpoch;
-    const startReveal = () => {
-      if (!foreground || state.mode !== "intro" || startEpoch !== activityEpoch) return;
-      clearTimeout(introStartTimer);
-      intro.classList.remove("brandWaiting");
-    };
-    clearTimeout(introStartTimer);
-    // Anchor the CSS timeline to actual media playback. A silent fallback keeps
-    // browser autoplay restrictions or a slow media start from delaying the intro.
-    if (introSound.play(settings, startReveal)) {
-      introStartTimer = setTimeout(() => {
-        if (!intro.classList.contains("brandWaiting")) return;
-        introSound.stop();
-        startReveal();
-      }, 200);
-    } else {
-      startReveal();
-    }
-    introTimer = setTimeout(finishIntro, reduced ? 1200 : 2500);
+    // A brief silent mark; no autoplay dependency and no extended branding.
+    introTimer = setTimeout(finishIntro, reduced ? 350 : 800);
   }
 
   function resumeFlight() {
@@ -5102,11 +5115,10 @@ hit: audioCandidates("hit.wav"),
     foreground = active;
     activityEpoch++;
     input.clearHeld();
+    uiMenu.setFlightActive(active);
     if (!active) {
       clearTimeout(introTimer);
-      clearTimeout(introStartTimer);
-      introSound.stop();
-      music.stop();
+       music.stop();
       audio.setActive(false);
       if (state.mode === "playing" || state.mode === "countdown") {
         needsResume = true;
@@ -5250,8 +5262,9 @@ hit: audioCandidates("hit.wav"),
     // Do this before awaiting sprites so the request still has user activation.
     const soundReady = prime();
     startingGame = true;
+    const departure = state.mode === "menu" ? uiMenu.beginDeparture() : Promise.resolve();
     try {
-      await Promise.all([spritesReady, soundReady]);
+      await Promise.all([spritesReady, soundReady, departure]);
     } finally {
       startingGame = false;
     }
