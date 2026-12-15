@@ -37,3 +37,24 @@ test("crash short-circuits dead owl before repeated score updates", () => {
   assert.match(boot, /function crash\(\) \{[\s\S]*?if \(!owl\.alive\) return;[\s\S]*?owl\.kill\(\)/);
   assert.match(boot, /if \(state\.paused \|\| !owl\.alive\) return;/);
 });
+
+
+test("Pages retries use the same attempt-specific upload and deployment artifact name", () => {
+  const workflow = read(".github/workflows/deploy-pages.yml");
+  assert.ok(workflow.includes("name: github-pages-${{ github.run_attempt }}"));
+  assert.ok(workflow.includes("artifact_name: github-pages-${{ github.run_attempt }}"));
+  assert.match(workflow, /actions: read/);
+  assert.match(workflow, /Confirm exactly one current-attempt artifact/);
+});
+
+test("Android candidate version and signing gate agree", () => {
+  const gradle = read("android/app/build.gradle");
+  const workflow = read(".github/workflows/android-bundle.yml");
+  assert.match(gradle, /versionCode 6\b/);
+  assert.match(gradle, /versionName "1\.0\.5"/);
+  assert.match(workflow, /versionCode='6' versionName='1\.0\.5'/);
+  assert.match(workflow, /highest_play_version_code/);
+  assert.match(workflow, /10#\$HIGHEST_PLAY_CODE >= 6/);
+  assert.match(workflow, /test "\$actual" = "\$expected"/);
+  assert.match(workflow, /aab-sha256\.txt/);
+});
