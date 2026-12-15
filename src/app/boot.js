@@ -393,8 +393,7 @@ hit: audioCandidates("hit.wav"),
         <path class="brandFacet brandFacet3" d="M6 103 L60 72 L114 103 Z"/>
         <path class="brandOutline" d="M60 5 L114 103 L6 103 Z M60 5 V72 L6 103 M60 72 L114 103"/>
       </svg>
-      <p class="brandName">SkyGlass Partners</p>
-      <p class="brandPresents">Presents</p>
+      <p class="brandName">From a bird’s-eye view.</p>
     </div>`;
   const resumePanel = ensureUi("resumeFlight");
   resumePanel.className = "resumeFlight hidden";

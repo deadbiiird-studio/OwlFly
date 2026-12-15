@@ -1,0 +1,535 @@
+
+> owlfly@1.0.0 test
+> node tooling/eval/run-tests.mjs
+
+Found 24 test files.
+TAP version 13
+# Subtest: backgrounding blocks SFX, stops queued voices and pauses every fallback
+ok 1 - backgrounding blocks SFX, stops queued voices and pauses every fallback
+  ---
+  duration_ms: 8.904851
+  ...
+# Subtest: in-flight WebAudio activation cannot leave audio running in background
+ok 2 - in-flight WebAudio activation cannot leave audio running in background
+  ---
+  duration_ms: 0.818107
+  ...
+# Subtest: music stop clears scheduler and all previously scheduled voices
+ok 3 - music stop clears scheduler and all previously scheduled voices
+  ---
+  duration_ms: 2.509176
+  ...
+# Subtest: brand cue is a deterministic 1.1 second offline PCM wave
+ok 4 - brand cue is a deterministic 1.1 second offline PCM wave
+  ---
+  duration_ms: 73.911869
+  ...
+# Subtest: glass streaks have independent silent gaps and match facet reveal delays
+ok 5 - glass streaks have independent silent gaps and match facet reveal delays
+  ---
+  duration_ms: 67.598447
+  ...
+# Subtest: brand sound anchors the reveal to playback only once
+ok 6 - brand sound anchors the reveal to playback only once
+  ---
+  duration_ms: 9.903211
+  ...
+# Subtest: intro is automatic, with no skip control in source or production bundle
+ok 7 - intro is automatic, with no skip control in source or production bundle
+  ---
+  duration_ms: 3.620332
+  ...
+# Subtest: brand cue plays once, respects settings, and stops immediately
+ok 8 - brand cue plays once, respects settings, and stops immediately
+  ---
+  duration_ms: 10.884895
+  ...
+# Subtest: autoplay rejection releases the intro sound without retries
+ok 9 - autoplay rejection releases the intro sound without retries
+  ---
+  duration_ms: 10.550693
+  ...
+# Subtest: aabbIntersect: overlapping boxes
+ok 10 - aabbIntersect: overlapping boxes
+  ---
+  duration_ms: 4.381087
+  ...
+# Subtest: aabbIntersect: separated boxes
+ok 11 - aabbIntersect: separated boxes
+  ---
+  duration_ms: 0.348763
+  ...
+# Subtest: circleAabbIntersect: hits edge
+ok 12 - circleAabbIntersect: hits edge
+  ---
+  duration_ms: 0.6062
+  ...
+# Subtest: circleAabbIntersect: misses
+ok 13 - circleAabbIntersect: misses
+  ---
+  duration_ms: 0.75851
+  ...
+# Subtest: Difficulty ramps and respects bounds
+ok 14 - Difficulty ramps and respects bounds
+  ---
+  duration_ms: 10.87541
+  ...
+# Subtest: tap initiates a flap; hold repeats; release stops
+ok 15 - tap initiates a flap; hold repeats; release stops
+  ---
+  duration_ms: 6.652137
+  ...
+# Subtest: held touch during countdown cannot silently flap at GO
+ok 16 - held touch during countdown cannot silently flap at GO
+  ---
+  duration_ms: 0.672768
+  ...
+# Subtest: keyboard repeat is bounded and blur cancels hold
+ok 17 - keyboard repeat is bounded and blur cancels hold
+  ---
+  duration_ms: 0.750033
+  ...
+# Subtest: countdown cues 3,2,1,GO once and resets every round
+ok 18 - countdown cues 3,2,1,GO once and resets every round
+  ---
+  duration_ms: 3.525955
+  ...
+# Subtest: single flap immediately lifts and cycles all three owl frames
+ok 19 - single flap immediately lifts and cycles all three owl frames
+  ---
+  duration_ms: 1.944336
+  ...
+# Subtest: audio retries a suspended or interrupted context on later start gestures
+ok 20 - audio retries a suspended or interrupted context on later start gestures
+  ---
+  duration_ms: 1.75937
+  ...
+# Subtest: paused loop polls for resume without advancing game time
+ok 21 - paused loop polls for resume without advancing game time
+  ---
+  duration_ms: 6.023897
+  ...
+# Subtest: paused loop stays paused if input doesn't resume
+ok 22 - paused loop stays paused if input doesn't resume
+  ---
+  duration_ms: 0.585812
+  ...
+# Subtest: seeded designs reproduce obstacle profiles and moving collision
+ok 23 - seeded designs reproduce obstacle profiles and moving collision
+  ---
+  duration_ms: 86.551608
+  ...
+# Subtest: opening and towers are stationary; normal weather and rooftop heights vary
+ok 24 - opening and towers are stationary; normal weather and rooftop heights vary
+  ---
+  duration_ms: 9.445616
+  ...
+# Subtest: cloud collision and visual offset agree; roof remains fixed
+ok 25 - cloud collision and visual offset agree; roof remains fixed
+  ---
+  duration_ms: 548.665604
+  ...
+# Subtest: reused obstacle resets cloud movement
+ok 26 - reused obstacle resets cloud movement
+  ---
+  duration_ms: 1.099111
+  ...
+# Subtest: GitHub Pages ships the custom domain and asset links
+ok 27 - GitHub Pages ships the custom domain and asset links
+  ---
+  duration_ms: 8.438168
+  ...
+# Subtest: Android App Link uses published domain with no verified claim
+ok 28 - Android App Link uses published domain with no verified claim
+  ---
+  duration_ms: 0.894143
+  ...
+# Subtest: Android signing credentials are not stored in Gradle
+ok 29 - Android signing credentials are not stored in Gradle
+  ---
+  duration_ms: 8.09728
+  ...
+# Subtest: crash short-circuits dead owl before repeated score updates
+ok 30 - crash short-circuits dead owl before repeated score updates
+  ---
+  duration_ms: 5.847567
+  ...
+# Subtest: spawner keeps top and bottom bounds legal
+ok 31 - spawner keeps top and bottom bounds legal
+  ---
+  duration_ms: 19.381477
+  ...
+# Subtest: opening obstacles are softened
+ok 32 - opening obstacles are softened
+  ---
+  duration_ms: 0.507819
+  ...
+# Subtest: center shift never exceeds configured cap after first spawn
+ok 33 - center shift never exceeds configured cap after first spawn
+  ---
+  duration_ms: 2.65142
+  ...
+# Subtest: the tower stretch leaves open sky and has collision only along real rooftops
+ok 34 - the tower stretch leaves open sky and has collision only along real rooftops
+  ---
+  duration_ms: 8.35576
+  ...
+# Subtest: a pooled tower stays active while visible and restores its cloud on normal reuse
+ok 35 - a pooled tower stays active while visible and restores its cloud on normal reuse
+  ---
+  duration_ms: 3.888531
+  ...
+# Subtest: Twilight entrance has a named wordmark, one native Fly button and the existing start handler
+ok 36 - Twilight entrance has a named wordmark, one native Fly button and the existing start handler
+  ---
+  duration_ms: 7.831453
+  ...
+# Subtest: Twilight art is local, small, responsive and isolated to the entrance
+ok 37 - Twilight art is local, small, responsive and isolated to the entrance
+  ---
+  duration_ms: 4.405413
+  ...
+# Subtest: Public website keeps its guide, policy and player entry while sharing Twilight branding
+ok 38 - Public website keeps its guide, policy and player entry while sharing Twilight branding
+  ---
+  duration_ms: 2.309323
+  ...
+# Subtest: fracture constants: trigger threshold is stable
+ok 39 - fracture constants: trigger threshold is stable
+  ---
+  duration_ms: 3.938971
+  ...
+# Subtest: fracture constants: transition duration is positive
+ok 40 - fracture constants: transition duration is positive
+  ---
+  duration_ms: 0.402323
+  ...
+# Subtest: glide constants: glide duration is positive
+ok 41 - glide constants: glide duration is positive
+  ---
+  duration_ms: 0.293918
+  ...
+# Subtest: reentry constants: reentry duration is positive
+ok 42 - reentry constants: reentry duration is positive
+  ---
+  duration_ms: 0.628906
+  ...
+# Subtest: reentry invulnerability is shorter than fracture transition
+ok 43 - reentry invulnerability is shorter than fracture transition
+  ---
+  duration_ms: 0.310457
+  ...
+# Subtest: glide physics scales are reduced from normal
+ok 44 - glide physics scales are reduced from normal
+  ---
+  duration_ms: 0.271304
+  ...
+# Subtest: normal phase pass counting increments, glide does not
+ok 45 - normal phase pass counting increments, glide does not
+  ---
+  duration_ms: 0.389883
+  ...
+# Subtest: fracture trigger resets pass counter at threshold
+ok 46 - fracture trigger resets pass counter at threshold
+  ---
+  duration_ms: 0.80149
+  ...
+# Subtest: fracture invulnerability window blocks crash condition
+ok 47 - fracture invulnerability window blocks crash condition
+  ---
+  duration_ms: 0.347377
+  ...
+# Subtest: Owl flap applies upward impulse
+ok 48 - Owl flap applies upward impulse
+  ---
+  duration_ms: 4.551935
+  ...
+# Subtest: Owl hit circle is forgiving
+ok 49 - Owl hit circle is forgiving
+  ---
+  duration_ms: 0.519321
+  ...
+# Subtest: quality assets: owl frames have tight visible alpha hulls
+ok 50 - quality assets: owl frames have tight visible alpha hulls
+  ---
+  duration_ms: 145.047133
+  ...
+# Subtest: quality assets: cloud hazard frames stay readable and collision-profiled
+ok 51 - quality assets: cloud hazard frames stay readable and collision-profiled
+  ---
+  duration_ms: 49.484485
+  ...
+# Subtest: quality assets: Cozy City buildings stay bottom-anchored and collision-profiled
+ok 52 - quality assets: Cozy City buildings stay bottom-anchored and collision-profiled
+  ---
+  duration_ms: 357.72904
+  ...
+# Subtest: quality collision: legacy obstacle rectangles remain stable while sprite bands drive contact
+ok 53 - quality collision: legacy obstacle rectangles remain stable while sprite bands drive contact
+  ---
+  duration_ms: 12.723294
+  ...
+# Subtest: quality collision: all cloud/building variants receive readable sprite-aware contours
+ok 54 - quality collision: all cloud/building variants receive readable sprite-aware contours
+  ---
+  duration_ms: 90.965276
+  ...
+# Subtest: quality collision: circle-vs-AABB honors sprite bands instead of the legacy envelope
+ok 55 - quality collision: circle-vs-AABB honors sprite bands instead of the legacy envelope
+  ---
+  duration_ms: 0.680926
+  ...
+# Subtest: quality collision: owl hit circle remains inside the visible owl body scale
+ok 56 - quality collision: owl hit circle remains inside the visible owl body scale
+  ---
+  duration_ms: 130.327886
+  ...
+# Subtest: quality eval: obstacle deaths include actionable death context
+ok 57 - quality eval: obstacle deaths include actionable death context
+  ---
+  duration_ms: 809.649297
+  ...
+# Subtest: quality eval gate: sim gate runs and writes a structured report
+ok 58 - quality eval gate: sim gate runs and writes a structured report
+  ---
+  duration_ms: 1157.482238
+  ...
+# Subtest: quality visual gap: building profile edge never visually crowds past its collision reach
+ok 59 - quality visual gap: building profile edge never visually crowds past its collision reach
+  ---
+  duration_ms: 6.322644
+  ...
+# Subtest: quality visual gap: the tall tower case is reduced instead of faking an impossible opening
+ok 60 - quality visual gap: the tall tower case is reduced instead of faking an impossible opening
+  ---
+  duration_ms: 0.459972
+  ...
+# Subtest: quality visual gap: high openings keep the existing building scale when already honest
+ok 61 - quality visual gap: high openings keep the existing building scale when already honest
+  ---
+  duration_ms: 0.480135
+  ...
+# Subtest: quality visual gap: every production path loads visual fit before obstacle pair and renderer
+ok 62 - quality visual gap: every production path loads visual fit before obstacle pair and renderer
+  ---
+  duration_ms: 3.080714
+  ...
+# Subtest: quality visual gap: production bundle contains the fit helper before gameplay/render consumers
+ok 63 - quality visual gap: production bundle contains the fit helper before gameplay/render consumers
+  ---
+  duration_ms: 2.330757
+  ...
+# Subtest: quality visual readability: sealed A1 skyline stays inside A2 budgets
+ok 64 - quality visual readability: sealed A1 skyline stays inside A2 budgets
+  ---
+  duration_ms: 19.404353
+  ...
+# Subtest: quality visual readability: upper flight field remains protected from city scenery
+ok 65 - quality visual readability: upper flight field remains protected from city scenery
+  ---
+  duration_ms: 1.239693
+  ...
+# Subtest: quality visual readability: policy rejects alpha creep before it becomes hazard-like
+ok 66 - quality visual readability: policy rejects alpha creep before it becomes hazard-like
+  ---
+  duration_ms: 0.909844
+  ...
+# Subtest: quality visual readability: policy rejects scenery entering the protected flight field
+ok 67 - quality visual readability: policy rejects scenery entering the protected flight field
+  ---
+  duration_ms: 0.805785
+  ...
+# Subtest: quality visual readability: policy rejects parallax motion crowding
+ok 68 - quality visual readability: policy rejects parallax motion crowding
+  ---
+  duration_ms: 0.698778
+  ...
+# Subtest: quality visual readability: package quality command includes the visual gate
+ok 69 - quality visual readability: package quality command includes the visual gate
+  ---
+  duration_ms: 3.734695
+  ...
+# Subtest: release scripts: quality gates are wired into package.json
+ok 70 - release scripts: quality gates are wired into package.json
+  ---
+  duration_ms: 3.889743
+  ...
+# Subtest: release scripts: collision profiles are bundled before ObstaclePair on every build path
+ok 71 - release scripts: collision profiles are bundled before ObstaclePair on every build path
+  ---
+  duration_ms: 0.914376
+  ...
+# Subtest: release shell: production and dev HTML keep required game anchors
+ok 72 - release shell: production and dev HTML keep required game anchors
+  ---
+  duration_ms: 8.941774
+  ...
+# Subtest: release shell: manifest icon references resolve
+ok 73 - release shell: manifest icon references resolve
+  ---
+  duration_ms: 1.628926
+  ...
+# Subtest: release shell: service worker stays cache-safe until asset precache is explicit
+ok 74 - release shell: service worker stays cache-safe until asset precache is explicit
+  ---
+  duration_ms: 0.777794
+  ...
+# Subtest: runtime renderer: helper draw calls referenced by renderer.js are defined
+ok 75 - runtime renderer: helper draw calls referenced by renderer.js are defined
+  ---
+  duration_ms: 9.984127
+  ...
+# Subtest: runtime renderer: collision debug overlay is query-gated and uses live geometry
+ok 76 - runtime renderer: collision debug overlay is query-gated and uses live geometry
+  ---
+  duration_ms: 1.401203
+  ...
+# Subtest: runtime renderer: production bundle has no unresolved draw helper calls
+ok 77 - runtime renderer: production bundle has no unresolved draw helper calls
+  ---
+  duration_ms: 4.08813
+  ...
+# Subtest: runtime renderer: production bundle includes sprite collision profiles before ObstaclePair
+ok 78 - runtime renderer: production bundle includes sprite collision profiles before ObstaclePair
+  ---
+  duration_ms: 3.05785
+  ...
+# Subtest: runtime renderer: production bundle includes gap-aware visual fit before ObstaclePair and Renderer
+ok 79 - runtime renderer: production bundle includes gap-aware visual fit before ObstaclePair and Renderer
+  ---
+  duration_ms: 2.485172
+  ...
+# Subtest: runtime renderer: production bundle includes atmosphere geometry before Renderer
+ok 80 - runtime renderer: production bundle includes atmosphere geometry before Renderer
+  ---
+  duration_ms: 2.384603
+  ...
+# Subtest: runtime renderer: a normal frame renders with sprite arrays and no browser canvas implementation
+ok 81 - runtime renderer: a normal frame renders with sprite arrays and no browser canvas implementation
+  ---
+  duration_ms: 15.674975
+  ...
+# Subtest: A3 distant city: authored motif is deliberate, bounded, and uses only quiet roof vocabulary
+ok 82 - A3 distant city: authored motif is deliberate, bounded, and uses only quiet roof vocabulary
+  ---
+  duration_ms: 3.924394
+  ...
+# Subtest: A3 distant city: far skyline follows the authored phrase instead of hash-random proportions
+ok 83 - A3 distant city: far skyline follows the authored phrase instead of hash-random proportions
+  ---
+  duration_ms: 1.646975
+  ...
+# Subtest: A3 distant city: authored phrase repeats consistently across world space
+ok 84 - A3 distant city: authored phrase repeats consistently across world space
+  ---
+  duration_ms: 1.007886
+  ...
+# Subtest: A3 distant city: authored character remains inside the complete A2 readability gate
+ok 85 - A3 distant city: authored character remains inside the complete A2 readability gate
+  ---
+  duration_ms: 13.35125
+  ...
+# Subtest: A3 distant city: gameplay-independent layer contract remains unchanged
+ok 86 - A3 distant city: gameplay-independent layer contract remains unchanged
+  ---
+  duration_ms: 2.945043
+  ...
+# Subtest: vision atmosphere: city depth contract is ordered far to near
+ok 87 - vision atmosphere: city depth contract is ordered far to near
+  ---
+  duration_ms: 6.251744
+  ...
+# Subtest: vision atmosphere: skyline generation is deterministic and bounded below the upper flight field
+ok 88 - vision atmosphere: skyline generation is deterministic and bounded below the upper flight field
+  ---
+  duration_ms: 3.593269
+  ...
+# Subtest: vision atmosphere: reduced motion freezes parallax without changing geometry language
+ok 89 - vision atmosphere: reduced motion freezes parallax without changing geometry language
+  ---
+  duration_ms: 1.175541
+  ...
+# Subtest: vision atmosphere: normal motion actually produces layered parallax
+ok 90 - vision atmosphere: normal motion actually produces layered parallax
+  ---
+  duration_ms: 0.937157
+  ...
+# Subtest: vision atmosphere: renderer composes city depth behind ground and hazards
+ok 91 - vision atmosphere: renderer composes city depth behind ground and hazards
+  ---
+  duration_ms: 2.823285
+  ...
+# Subtest: vision atmosphere: every production build path loads environment geometry before renderer
+ok 92 - vision atmosphere: every production build path loads environment geometry before renderer
+  ---
+  duration_ms: 0.955134
+  ...
+# Subtest: B1 living city: far-window detail contract stays sparse and quiet
+ok 93 - B1 living city: far-window detail contract stays sparse and quiet
+  ---
+  duration_ms: 3.890313
+  ...
+# Subtest: B1 living city: window placement is deterministic and belongs only to the far layer
+ok 94 - B1 living city: window placement is deterministic and belongs only to the far layer
+  ---
+  duration_ms: 6.509069
+  ...
+# Subtest: B1 living city: every light remains inside its building body and below the protected flight field
+ok 95 - B1 living city: every light remains inside its building body and below the protected flight field
+  ---
+  duration_ms: 10.682587
+  ...
+# Subtest: B1 living city: static light identity follows world segments without flicker or reshuffle
+ok 96 - B1 living city: static light identity follows world segments without flicker or reshuffle
+  ---
+  duration_ms: 3.528653
+  ...
+# Subtest: B1 living city: A3 layer/parallax contract remains sealed
+ok 97 - B1 living city: A3 layer/parallax contract remains sealed
+  ---
+  duration_ms: 0.936208
+  ...
+# Subtest: B1 living city: renderer consumes geometry-owned lights only on the far city layer
+ok 98 - B1 living city: renderer consumes geometry-owned lights only on the far city layer
+  ---
+  duration_ms: 31.797997
+  ...
+# Subtest: vision mobile scale: renderer uses cloud scale constants
+ok 99 - vision mobile scale: renderer uses cloud scale constants
+  ---
+  duration_ms: 5.488304
+  ...
+# Subtest: vision mobile scale: renderer uses building scale constants
+ok 100 - vision mobile scale: renderer uses building scale constants
+  ---
+  duration_ms: 0.911787
+  ...
+# Subtest: vision mobile scale: all cloud PNGs occupy meaningful phone-height space
+ok 101 - vision mobile scale: all cloud PNGs occupy meaningful phone-height space
+  ---
+  duration_ms: 10.253579
+  ...
+# Subtest: vision mobile scale: all Cozy City buildings read as tall foreground hazards
+ok 102 - vision mobile scale: all Cozy City buildings read as tall foreground hazards
+  ---
+  duration_ms: 19.774066
+  ...
+# Subtest: vision mobile scale: building sprites are bottom-anchored after contain scaling
+ok 103 - vision mobile scale: building sprites are bottom-anchored after contain scaling
+  ---
+  duration_ms: 0.896171
+  ...
+# Subtest: vision mobile scale: drawImageContainBottom helper exists
+ok 104 - vision mobile scale: drawImageContainBottom helper exists
+  ---
+  duration_ms: 4.770318
+  ...
+1..104
+# tests 104
+# suites 0
+# pass 104
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 13594.95688

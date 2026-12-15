@@ -47,6 +47,7 @@ export class MenuUI {
     };
 
     this.el.classList.remove("hidden");
+    this.el.classList.toggle("twilightMenu", !optionsOnly);
 
     const themeList = Array.isArray(themes) ? themes : [];
     const unlocked = new Set(Array.isArray(unlockedThemes) ? unlockedThemes : ["night"]);
@@ -68,9 +69,9 @@ export class MenuUI {
     this.el.innerHTML = `
       <div class="panel menuPanel minimalMenu">
         ${!optionsOnly ? `
-          <div class="menuHero"><h1 class="title">OwlFly</h1></div>
+          <div class="menuHero"><h1 class="title"><img class="twilightWordmark" src="./assets/brand/twilight-wordmark.svg" alt="OwlFly" width="720" height="355" /></h1></div>
           <div class="row startRow wideRow">
-            <button type="button" class="primary big wideBtn" id="startBtn">Fly</button>
+            <button type="button" class="primary big wideBtn" id="startBtn">Fly <span aria-hidden="true">▶</span></button>
           </div>
         ` : `
           <div class="menuHero"><h1 class="title optionsTitle">Options</h1></div>
@@ -271,6 +272,7 @@ export class MenuUI {
     this._detachStartHotkeys();
 
     this.el.classList.add("hidden");
+    this.el.classList.remove("twilightMenu");
     this.el.innerHTML = "";
     this._ranges = null;
     this._vals = null;

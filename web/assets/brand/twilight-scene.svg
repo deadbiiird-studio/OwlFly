@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1200">
+<style>
+.cloud-drift { animation: drift 18s ease-in-out infinite alternate; }
+.cloud-drift.slow { animation-duration: 24s; animation-direction: alternate-reverse; }
+@keyframes drift { from { transform: translateX(-5px); } to { transform: translateX(12px); } }
+@media (prefers-reduced-motion: reduce) { .cloud-drift { animation: none; } }
+</style>
+<defs>
+ <linearGradient id="sky" x2="0%" y2="100%"><stop stop-color="#09072c"/><stop offset=".46" stop-color="#16104d"/><stop offset=".76" stop-color="#392178"/><stop offset="1" stop-color="#a13a9e"/></linearGradient>
+ <radialGradient id="moon"><stop stop-color="#fffaf8"/><stop offset=".75" stop-color="#f0dcff"/><stop offset="1" stop-color="#cbb1ff"/></radialGradient>
+ <radialGradient id="halo"><stop stop-color="#c5a6ff" stop-opacity=".48"/><stop offset="1" stop-color="#8c61fb" stop-opacity="0"/></radialGradient>
+ <linearGradient id="cloud" x2="0%" y2="100%"><stop stop-color="#d396f1"/><stop offset=".17" stop-color="#a567e1"/><stop offset=".5" stop-color="#5938a1"/><stop offset=".78" stop-color="#31205e" stop-opacity=".75"/><stop offset="1" stop-color="#31205e" stop-opacity="0"/></linearGradient>
+ <linearGradient id="roof" x2="0%" y2="100%"><stop stop-color="#392b6a"/><stop offset="1" stop-color="#110d30"/></linearGradient>
+ <pattern id="windows" width="29" height="42" patternUnits="userSpaceOnUse"><rect x="7" y="9" width="10" height="16" rx="1" fill="#ffc15c" opacity=".8"/><rect x="19" y="9" width="5" height="16" fill="#7251b4" opacity=".65"/></pattern>
+ <g id="cloudbank"><path d="M-34 115 Q-5 78 43 85 Q43 38 90 37 Q118 -5 164 26 Q207 8 230 52 Q281 34 301 81 Q350 65 382 106 Q425 108 427 138 Q423 160 387 166 L-34 166Z" fill="url(#cloud)"/><path d="M-12 113 Q-2 88 44 89 Q51 45 92 42 Q125 5 162 31 Q202 17 226 57 Q273 40 299 86" fill="none" stroke="#e8affc" stroke-width="3" opacity=".34"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0H800V1200H0Z"/>
+<circle cx="213" cy="127" r="194" fill="url(#halo)"/>
+<circle cx="213" cy="127" r="79" fill="url(#moon)"/>
+<g transform="translate(91 0)" fill="#a994dc" opacity=".24"><ellipse cx="103" cy="103" rx="22" ry="15"/><ellipse cx="155" cy="146" rx="20" ry="12"/><circle cx="84" cy="146" r="10"/><circle cx="140" cy="88" r="9"/></g>
+<g fill="#e7d9ff" opacity=".6"><circle cx="282" cy="68" r="1.5"/><circle cx="518" cy="113" r="1.3"/><circle cx="704" cy="64" r="2"/><circle cx="624" cy="240" r="1.4"/><circle cx="371" cy="180" r="1"/><circle cx="758" cy="343" r="1.5"/><circle cx="52" cy="338" r="1"/></g>
+<path d="M523 152 Q597 112 690 79 Q607 120 530 157Z" fill="#b57aff" opacity=".55"/>
+<use href="#cloudbank" transform="translate(-65 152) scale(.78)" opacity=".8"/>
+<use href="#cloudbank" transform="translate(800 104) scale(-.7 .7)" opacity=".48"/>
+<g class="cloud-drift"><use href="#cloudbank" transform="translate(-140 689) scale(1.08)" opacity=".8"/></g>
+<g class="cloud-drift slow"><use href="#cloudbank" transform="translate(910 709) scale(-1.1 1.1)" opacity=".8"/></g>
+<use href="#cloudbank" transform="translate(5 860) scale(1.9 1.1)" opacity=".55"/>
+<g fill="#37275e">
+ <path d="M0 1078V978H65V940H133V1020H190V969H259V1010H290V917H370V989H409V949H461V1013H515V903H582V980H625V934H692V970H752V926H800V1200H0Z"/>
+ <path fill="#211a4c" d="M171 1200V1070H258V1026H349V1200M382 1200V1022H461V988H539V1200M582 1200V1039H657V997H743V1200"/>
+ <path fill="url(#windows)" d="M296 927H364V1061H296ZM522 913H576V1021H522ZM632 946H686V1041H632ZM266 1040H342V1200H266ZM465 1001H533V1200H465ZM663 1011H735V1200H663Z" opacity=".7"/>
+ <path stroke="#e1a8fe" stroke-width="2" opacity=".6" d="M290 917H370M515 903H582M625 934H692M258 1026H349M461 988H539M657 997H743"/>
+ <path stroke="#352052" stroke-width="5" d="M548 903V862M330 917V881M670 934V893"/>
+ <circle cx="548" cy="862" r="3" fill="#ff9b53"/><circle cx="670" cy="893" r="3" fill="#ff9b53"/>
+</g>
+<path fill="url(#roof)" d="M0 1045L255 1116V1200H0Z"/>
+<path fill="#37295f" stroke="#bd77e4" stroke-width="3" d="M0 1038L263 1108V1131L0 1064Z"/>
+<path d="M26 1101L118 1126V1184L26 1159Z" fill="#17112d" stroke="#75528f" stroke-width="4"/>
+<g stroke="#ffc15d" stroke-width="5" opacity=".9"><path d="M34 1116L110 1136M34 1130L110 1150M34 1144L110 1164"/></g>
+<path stroke="#2e224f" stroke-width="10" d="M54 1053V1001"/><rect x="45" y="982" width="18" height="27" rx="6" fill="#ffb03e" stroke="#ffe3a2" stroke-width="2"/>
+<use href="#cloudbank" transform="translate(990 1120) scale(-1.35 1.2)" opacity=".83"/>
+</svg>

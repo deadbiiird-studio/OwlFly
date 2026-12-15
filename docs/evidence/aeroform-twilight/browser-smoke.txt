@@ -1,0 +1,10 @@
+PASS viewport 360 640 {"x":53.640625,"y":382.671875,"w":252.71875,"h":60,"center":180,"wordcenter":180,"wordtop":197.328125,"wordbottom":357.078125,"buttons":1,"scene":"url(\"http://127.0.0.1:18823/assets/brand/twilight-scene.svg\"), radial-gradient(at 50% 48%, rgb(57, 32, 120), rgb(16, 11, 45) 72%)"}
+PASS Fly enters round; menu art removed
+PASS viewport 384 832 {"x":56.28125,"y":488.421875,"w":271.4375,"h":60,"center":192,"wordcenter":192,"wordtop":283.578125,"wordbottom":455.15625,"buttons":1,"scene":"url(\"http://127.0.0.1:18823/assets/brand/twilight-scene.svg\"), radial-gradient(at 50% 48%, rgb(57, 32, 120), rgb(16, 11, 45) 72%)"}
+PASS Fly enters round; menu art removed
+PASS viewport 832 384 {"x":266,"y":247.59375,"w":300,"h":48,"center":416,"wordcenter":415.9921875,"wordtop":88.40625,"wordbottom":236.078125,"buttons":1,"scene":"url(\"http://127.0.0.1:18823/assets/brand/twilight-scene-wide.svg\"), radial-gradient(at 50% 48%, rgb(57, 32, 120), rgb(16, 11, 45) 72%)"}
+PASS Fly enters round; menu art removed
+PASS viewport 1280 720 {"x":490,"y":451.390625,"w":300,"h":64,"center":640,"wordcenter":640,"wordtop":204.59375,"wordbottom":431.390625,"buttons":1,"scene":"url(\"http://127.0.0.1:18823/assets/brand/twilight-scene-wide.svg\"), radial-gradient(at 50% 48%, rgb(57, 32, 120), rgb(16, 11, 45) 72%)"}
+PASS Fly enters round; menu art removed
+PASS homepage intro dismissal, shared wordmark, player/privacy/guide links
+PASS no uncaught browser runtime exceptions

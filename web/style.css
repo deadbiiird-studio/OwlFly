@@ -547,7 +547,7 @@ input[type="range"] {
   display: block;
   width: clamp(86px, 25vw, 120px);
   height: auto;
-  margin: 0 auto 32px;
+  margin: 0 auto clamp(14px, 4vh, 24px);
   filter: drop-shadow(0 0 18px #eac77e42);
 }
 .brandFacet { animation: brandReveal 0.45s ease both; }
@@ -560,18 +560,13 @@ input[type="range"] {
 }
 .brandName {
   margin: 0;
-  font-size: clamp(1.25rem, 5vw, 2rem);
+  color: #fff2d2;
+  font-size: clamp(1.05rem, 4.2vw, 1.55rem);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  animation: brandReveal 0.8s 0.25s ease both;
-}
-.brandPresents {
-  margin: 12px 0;
-  font-size: 0.8rem;
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  animation: brandReveal 0.7s 0.65s ease both;
+  letter-spacing: 0.055em;
+  line-height: 1.35;
+  text-wrap: balance;
+  animation: brandReveal 0.65s 0.46s ease both;
 }
 .brandWaiting * { animation-play-state: paused !important; }
 .brandReduced *, .brandReduced *::before { animation: none !important; }
@@ -648,3 +643,77 @@ input[type="range"] {
 /* Exactly two elements on the entrance; options are a separate post-flight view. */
 .minimalMenu .optionsTitle { font-size: 2rem; }
 .minimalMenu .moreBody { margin-top: 20px; }
+
+/* Aeroform Twilight: entrance only. No canvas, input or options styling changes. */
+#menu.twilightMenu {
+  background: #110c35 radial-gradient(ellipse at 50% 48%, #392078, #100b2d 72%);
+  background-image: url("./assets/brand/twilight-scene.svg"), radial-gradient(ellipse at 50% 48%, #392078, #100b2d 72%);
+  background-repeat: no-repeat;
+  background-position: center, center;
+  background-size: cover, cover;
+}
+#menu.twilightMenu .minimalMenu {
+  width: min(100%, 520px);
+  max-height: 100%;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(12px, 4vh, 36px);
+  padding: 0;
+}
+#menu.twilightMenu .menuHero { width: 100%; padding: 0; }
+#menu.twilightMenu .title { margin: 0; }
+.twilightWordmark {
+  display: block;
+  width: min(100%, 480px, 71vh);
+  height: auto;
+  margin-inline: auto;
+  filter: drop-shadow(0 8px 9px #100924b0);
+}
+#menu.twilightMenu .startRow { justify-content: center; }
+#menu.twilightMenu #startBtn {
+  width: min(78%, 300px);
+  min-height: 60px;
+  padding: 10px 24px;
+  border: 3px solid #ffbe51;
+  border-radius: 22px;
+  color: #fff3e9;
+  background: linear-gradient(165deg, #5b388b 0%, #1f1547 48%, #381436 100%);
+  box-shadow: 0 0 0 2px #a84c15, 0 0 18px #f18d30a0, inset 0 0 10px #d9853950, 0 7px 18px #100921aa;
+  font-size: clamp(1.65rem, 7vw, 2.5rem);
+  font-style: italic;
+  font-weight: 900;
+  letter-spacing: -.03em;
+  line-height: 1.1;
+}
+#menu.twilightMenu #startBtn span { font-size: .63em; margin-left: .35em; color: #ffe2a0; }
+#menu.twilightMenu #startBtn:focus-visible { outline: 3px solid #fff; outline-offset: 5px; }
+#menu.twilightMenu #startBtn:active { transform: translateY(2px); }
+.brandIntro { background: radial-gradient(ellipse at 50% 38%, #33205e 0%, #160e37 48%, #09071e 100%); }
+@media (min-aspect-ratio: 1/1) {
+  #menu.twilightMenu { background-image: url("./assets/brand/twilight-scene-wide.svg"), radial-gradient(ellipse at 50% 48%, #392078, #100b2d 72%); background-size: cover, cover; background-position: center bottom, center; }
+  #menu.twilightMenu .minimalMenu { gap: clamp(8px, 3vh, 20px); }
+  #menu.twilightMenu .twilightWordmark { width: min(100%, 460px, 85vh); }
+}
+@media (max-height: 420px) {
+  #menu.twilightMenu .twilightWordmark { width: min(100%, 340px, 78vh); }
+  #menu.twilightMenu #startBtn { min-height: 48px; font-size: 1.5rem; padding-block: 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #menu.twilightMenu #startBtn { transition: none; }
+}
+/* Actual accessible button overlays vector chrome; focus remains outside the artwork. */
+#menu.twilightMenu #startBtn {
+  border: 0;
+  border-radius: 12px;
+  background: url("./assets/brand/twilight-fly.svg") center / 100% 100% no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(0 0 8px #ff851caa) drop-shadow(0 5px 5px #130b35aa);
+}
+
+/* Match the cinematic entrance on compact landscape phones. */
+@media (max-height: 420px) {
+  .brandEmblem { width: min(100px, 25vh); margin-bottom: 12px; }
+  .brandIntroContent { padding: 12px; }
+}

@@ -26,10 +26,10 @@ xcrun --sdk macosx swiftc ios/ci/recognize-menu.swift -o "$RUNNER_TEMP/recognize
 for attempt in {1..25}; do
   xcrun simctl io "$device" screenshot "$RUNNER_TEMP/owlfly-iphone.png"
   if "$RUNNER_TEMP/recognize-menu" "$RUNNER_TEMP/owlfly-iphone.png"; then
-    echo 'The iPhone simulator rendered the Start Flight button.'
+    echo 'The iPhone simulator rendered the Fly button.'
     exit 0
   fi
   sleep 2
 done
-echo 'The game menu did not appear. Inspect the screenshot artifact.' >&2
+echo 'The Fly button was not recognized in the expected menu region. Inspect the screenshot artifact.' >&2
 exit 1

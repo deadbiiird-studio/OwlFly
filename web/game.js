@@ -4185,6 +4185,7 @@ class MenuUI {
     };
 
     this.el.classList.remove("hidden");
+    this.el.classList.toggle("twilightMenu", !optionsOnly);
 
     const themeList = Array.isArray(themes) ? themes : [];
     const unlocked = new Set(Array.isArray(unlockedThemes) ? unlockedThemes : ["night"]);
@@ -4206,9 +4207,9 @@ class MenuUI {
     this.el.innerHTML = `
       <div class="panel menuPanel minimalMenu">
         ${!optionsOnly ? `
-          <div class="menuHero"><h1 class="title">OwlFly</h1></div>
+          <div class="menuHero"><h1 class="title"><img class="twilightWordmark" src="./assets/brand/twilight-wordmark.svg" alt="OwlFly" width="720" height="355" /></h1></div>
           <div class="row startRow wideRow">
-            <button type="button" class="primary big wideBtn" id="startBtn">Fly</button>
+            <button type="button" class="primary big wideBtn" id="startBtn">Fly <span aria-hidden="true">▶</span></button>
           </div>
         ` : `
           <div class="menuHero"><h1 class="title optionsTitle">Options</h1></div>
@@ -4409,6 +4410,7 @@ class MenuUI {
     this._detachStartHotkeys();
 
     this.el.classList.add("hidden");
+    this.el.classList.remove("twilightMenu");
     this.el.innerHTML = "";
     this._ranges = null;
     this._vals = null;
@@ -5029,8 +5031,7 @@ hit: audioCandidates("hit.wav"),
         <path class="brandFacet brandFacet3" d="M6 103 L60 72 L114 103 Z"/>
         <path class="brandOutline" d="M60 5 L114 103 L6 103 Z M60 5 V72 L6 103 M60 72 L114 103"/>
       </svg>
-      <p class="brandName">SkyGlass Partners</p>
-      <p class="brandPresents">Presents</p>
+      <p class="brandName">From a bird’s-eye view.</p>
     </div>`;
   const resumePanel = ensureUi("resumeFlight");
   resumePanel.className = "resumeFlight hidden";
