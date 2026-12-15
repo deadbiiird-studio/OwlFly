@@ -14,7 +14,7 @@ import {
 import { THEMES, getTheme } from "../core/themes.js";
 import { circleAabbIntersect } from "../engine/collision.js";
 import { Input } from "../engine/input.js";
-import { RoundCountdown } from "../engine/countdown.js";
+import { RoundCountdown, roundImpactAt, ROUND_REVEAL_SECONDS } from "../engine/countdown.js";
 import { GameLoop } from "../engine/gameLoop.js";
 import { Difficulty } from "../engine/difficulty.js";
 import { Owl } from "../engine/entities/owl.js";
@@ -349,6 +349,9 @@ hit: audioCandidates("hit.wav"),
     mode: "intro",
     countdownLabel: "",
     goTimer: 0,
+    roundFade: 0,
+    impactElapsed: 0,
+    revealRemaining: 0,
     paused: false,
     playPhase: "normal",
     fractureTimer: 0,
@@ -597,15 +600,21 @@ hit: audioCandidates("hit.wav"),
     }
 
     if (!foreground || startEpoch !== activityEpoch) return;
-    input.consumeJump();
+    beginCountdown(false);
+  }
 
+  function beginCountdown(automatic) {
+    input.requireFreshPress();
     hardResetRun();
     scoring.reset();
     countdown.reset();
     state.countdownLabel = countdown.label;
     state.goTimer = 0;
     state.mode = "countdown";
-    audio.playCountdownTone(3);
+    state.impactElapsed = 0;
+    state.revealRemaining = automatic ? ROUND_REVEAL_SECONDS : 0;
+    state.roundFade = automatic ? 1 : 0;
+    if (!automatic) audio.playCountdownTone(3);
 
     runEarned = [];
     runUnlockedThemes = [];
@@ -616,9 +625,11 @@ hit: audioCandidates("hit.wav"),
     uiHud.show({
       muted: settings.muted,
       onToggleMute: () => toggleMute(),
+      best: scoring.best,
+      onMenu: () => toMenu(),
     });
     uiHud.setScore(0);
-    uiHud.toast?.("Tap to flap · Hold to climb", 2400);
+    if (!automatic) uiHud.toast?.("Tap to flap · Hold to climb", 2400);
 
     applyMusicState();
   }
@@ -632,7 +643,11 @@ hit: audioCandidates("hit.wav"),
     loop.setPaused(false);
     state.countdownLabel = "";
     state.goTimer = 0;
+    state.roundFade = 0;
+    state.impactElapsed = 0;
+    state.revealRemaining = 0;
     state.paused = false;
+    input.requireFreshPress();
 
     uiHud.hide();
     uiOver.hide();
@@ -663,35 +678,6 @@ hit: audioCandidates("hit.wav"),
     applyMusicState();
   }
 
-  function gameOver() {
-    state.mode = "gameover";
-    state.paused = false;
-    needsResume = false;
-    resumePanel.classList.add("hidden");
-    loop.setPaused(false);
-    if (foreground) {
-      audio.setActive(true);
-      if (audio.getContext()) void prime();
-    }
-    uiHud.hide();
-
-    uiOver.show({
-      score: scoring.score,
-      best: scoring.best,
-      muted: settings.muted,
-      musicEnabled: settings.musicEnabled !== false,
-      audio: settings.audio,
-      earned: runEarned,
-      unlockedThemes: runUnlockedThemes.map((id) => getTheme(id)),
-      onRestart: () => startGame(),
-      onMenu: () => toMenu(),
-      onOptions: () => toMenu(true),
-      onToggleMute: () => toggleMute(),
-    });
-
-    applyMusicState();
-  }
-
   function toggleMute() {
     settings.muted = !settings.muted;
     audio.setMuted(settings.muted);
@@ -699,7 +685,6 @@ hit: audioCandidates("hit.wav"),
     applyMusicState();
 
     if (state.mode === "menu") toMenu(menuOptions);
-    if (state.mode === "gameover") gameOver();
     uiHud.setMuted(settings.muted);
   }
 
@@ -709,7 +694,6 @@ hit: audioCandidates("hit.wav"),
     applyMusicState();
 
     if (state.mode === "menu") toMenu(menuOptions);
-    if (state.mode === "gameover") gameOver();
   }
 
   function updateAudio(partial) {
@@ -736,7 +720,6 @@ hit: audioCandidates("hit.wav"),
     applyMusicState();
 
     if (state.mode === "menu") toMenu(menuOptions);
-    if (state.mode === "gameover") gameOver();
   }
 
   function playSfx(key, opts = {}) {
@@ -841,6 +824,7 @@ hit: audioCandidates("hit.wav"),
         state.rewards.splice(i, 1);
         scoring.onCollectReward(FRACTURE.REWARD_POINTS);
         uiHud.setScore(scoring.score);
+        uiHud.setBest(scoring.best);
         playSfx("score", { gain: 0.82 });
         continue;
       }
@@ -882,7 +866,7 @@ hit: audioCandidates("hit.wav"),
   }
 
   function crash() {
-    // One authoritative crash per run, including the game-over delay.
+    // One authoritative collision and score receipt per run.
     if (!owl.alive) return;
     owl.kill();
     scoring.onCrash();
@@ -895,14 +879,13 @@ hit: audioCandidates("hit.wav"),
       profileDirty = false;
     }
 
+    state.mode = "crash";
+    state.paused = false;
+    state.impactElapsed = 0;
+    state.roundFade = 0;
+    input.requireFreshPress();
     loop.setPaused(false);
-
-    setTimeout(() => {
-      if (state.mode === "playing") {
-        state.mode = "gameover";
-        gameOver();
-      }
-    }, 260);
+    uiHud.setBest(scoring.best);
   }
 
   function step(dt) {
@@ -916,12 +899,28 @@ hit: audioCandidates("hit.wav"),
       loop.setPaused(state.paused);
     }
 
+    if (state.mode === "crash") {
+      input.consumeJump();
+      state.impactElapsed += Math.max(0, dt);
+      const transition = roundImpactAt(state.impactElapsed);
+      state.roundFade = transition.fade;
+      if (transition.restart) beginCountdown(true);
+      return;
+    }
+
     if (state.mode === "countdown") {
       // Simulate safe stationary flight while the skyline keeps moving.
       // Physics, obstacles, collisions and scoring do not run until GO.
       input.consumeJump();
       if (!state.paused && dt > 0) {
         owl.animT += dt;
+        if (state.revealRemaining > 0) {
+          state.revealRemaining = Math.max(0, state.revealRemaining - dt);
+          if (state.revealRemaining < 1e-9) state.revealRemaining = 0;
+          state.roundFade = state.revealRemaining / ROUND_REVEAL_SECONDS;
+          if (state.revealRemaining === 0) audio.playCountdownTone(3);
+          return;
+        }
         const cue = countdown.advance(dt);
         state.countdownLabel = countdown.label;
         if (cue !== null) audio.playCountdownTone(cue);
@@ -939,9 +938,6 @@ hit: audioCandidates("hit.wav"),
       if (state.mode === "menu") {
         input.consumeJump();
         return;
-      }
-      if (state.mode === "gameover" && input.consumeJump()) {
-        startGame();
       }
       return;
     }
@@ -1020,6 +1016,7 @@ hit: audioCandidates("hit.wav"),
         o.passed = true;
         scoring.onPassObstacle();
         uiHud.setScore(scoring.score);
+        uiHud.setBest(scoring.best);
         playSfx("score", { gain: 1.0 });
         handleProgress({ type: "score", score: scoring.score });
       }
@@ -1028,6 +1025,7 @@ hit: audioCandidates("hit.wav"),
 
   function render() {
     renderer.render(state);
+    hudEl.style.opacity = String(1 - state.roundFade);
   }
 
   const loop = new GameLoop(step, render);
