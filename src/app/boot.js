@@ -1,5 +1,5 @@
 import { FRACTURE, GAME } from "../core/constants.js";
-import { AudioBank, BrandIntroSound } from "../core/audio.js";
+import { AudioBank } from "../core/audio.js";
 import { MusicLoop } from "../core/music.js";
 import { RNG } from "../core/rng.js";
 import { loadSettings, saveSettings } from "../core/storage.js";
@@ -380,11 +380,9 @@ hit: audioCandidates("hit.wav"),
   let needsResume = false;
   let activityEpoch = 0;
   let introTimer = 0;
-  let introStartTimer = 0;
-  const introSound = new BrandIntroSound();
-
+ 
   const intro = ensureUi("brandIntro");
-  intro.className = "brandIntro brandWaiting hidden";
+  intro.className = "brandIntro hidden";
   intro.innerHTML = `
     <div class="brandIntroContent">
       <svg class="brandEmblem" viewBox="0 0 120 112" aria-hidden="true" focusable="false">
@@ -393,8 +391,7 @@ hit: audioCandidates("hit.wav"),
         <path class="brandFacet brandFacet3" d="M6 103 L60 72 L114 103 Z"/>
         <path class="brandOutline" d="M60 5 L114 103 L6 103 Z M60 5 V72 L6 103 M60 72 L114 103"/>
       </svg>
-      <p class="brandName">From a bird’s-eye view.</p>
-    </div>`;
+     </div>`;
   const resumePanel = ensureUi("resumeFlight");
   resumePanel.className = "resumeFlight hidden";
   resumePanel.innerHTML = '<button type="button" class="primary">Resume flight</button>';
@@ -402,8 +399,6 @@ hit: audioCandidates("hit.wav"),
   function finishIntro() {
     if (state.mode !== "intro" || !foreground) return;
     clearTimeout(introTimer);
-    clearTimeout(introStartTimer);
-    introSound.stop();
     intro.classList.add("hidden");
     input.requireFreshPress();
     toMenu();
@@ -414,25 +409,8 @@ hit: audioCandidates("hit.wav"),
     if (state.mode !== "intro" || !foreground) return;
     const reduced = settings.reducedMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     intro.classList.toggle("brandReduced", !!reduced);
-    const startEpoch = activityEpoch;
-    const startReveal = () => {
-      if (!foreground || state.mode !== "intro" || startEpoch !== activityEpoch) return;
-      clearTimeout(introStartTimer);
-      intro.classList.remove("brandWaiting");
-    };
-    clearTimeout(introStartTimer);
-    // Anchor the CSS timeline to actual media playback. A silent fallback keeps
-    // browser autoplay restrictions or a slow media start from delaying the intro.
-    if (introSound.play(settings, startReveal)) {
-      introStartTimer = setTimeout(() => {
-        if (!intro.classList.contains("brandWaiting")) return;
-        introSound.stop();
-        startReveal();
-      }, 200);
-    } else {
-      startReveal();
-    }
-    introTimer = setTimeout(finishIntro, reduced ? 1200 : 2500);
+    // A brief silent mark; no autoplay dependency and no extended branding.
+    introTimer = setTimeout(finishIntro, reduced ? 350 : 800);
   }
 
   function resumeFlight() {
@@ -464,11 +442,10 @@ hit: audioCandidates("hit.wav"),
     foreground = active;
     activityEpoch++;
     input.clearHeld();
+    uiMenu.setFlightActive(active);
     if (!active) {
       clearTimeout(introTimer);
-      clearTimeout(introStartTimer);
-      introSound.stop();
-      music.stop();
+       music.stop();
       audio.setActive(false);
       if (state.mode === "playing" || state.mode === "countdown") {
         needsResume = true;
@@ -612,8 +589,9 @@ hit: audioCandidates("hit.wav"),
     // Do this before awaiting sprites so the request still has user activation.
     const soundReady = prime();
     startingGame = true;
+    const departure = state.mode === "menu" ? uiMenu.beginDeparture() : Promise.resolve();
     try {
-      await Promise.all([spritesReady, soundReady]);
+      await Promise.all([spritesReady, soundReady, departure]);
     } finally {
       startingGame = false;
     }

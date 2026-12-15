@@ -85,7 +85,7 @@ test("brand cue is a deterministic 1.1 second offline PCM wave", () => {
   assert.ok(a.slice(44).some(v => v !== 0));
 });
 
-test("glass streaks have independent silent gaps and match facet reveal delays", () => {
+test("retained glass cue has independent silent gaps", () => {
   const wave = new DataView(makeBrandIntroWave());
   const sample = i => wave.getInt16(44 + 2 * i, true) / 32768;
   const peak = (from, to) => {
@@ -93,19 +93,14 @@ test("glass streaks have independent silent gaps and match facet reveal delays",
     for (let i = Math.round(from * 24000); i < Math.round(to * 24000); i++) max = Math.max(max, Math.abs(sample(i)));
     return max;
   };
-  const css = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
-  for (const [index, start] of [0.04, 0.25, 0.46].entries()) {
-    const rule = css.match(new RegExp("\\.brandFacet" + (index + 1) + " \\{[^}]*animation-delay: ([0-9.]+)s"));
-    assert.ok(rule);
-    assert.equal(Number(rule[1]), start);
+  for (const start of [0.04, 0.25, 0.46]) {
     assert.ok(peak(start, start + 0.15) > 0.15);
     assert.ok(peak(start, start + 0.15) < 0.8);
   }
   for (const [from, to] of [[0, 0.04], [0.22, 0.25], [0.43, 0.46], [0.76, 1.1]]) {
     assert.equal(peak(from, to), 0);
   }
-  assert.match(css, /brandWaiting.*animation-play-state: paused/);
-});
+ });
 
 test("brand sound anchors the reveal to playback only once", () => {
   let starts = 0;
@@ -126,7 +121,8 @@ test("intro is automatic, with no skip control in source or production bundle", 
   for (const file of ["../src/app/boot.js", "../web/game.js"]) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /brandSkip|Skip intro|bindOverlayButton\(intro\.querySelector/);
-    assert.match(source, /setTimeout\(finishIntro, reduced \? 1200 : 2500\)/);
+    assert.match(source, /setTimeout\(finishIntro, reduced \? 350 : 800\)/);
+    assert.doesNotMatch(source, /introSound\.play\(/);
     assert.match(source, /bindOverlayButton\(resumePanel\.querySelector/);
   }
   const css = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
