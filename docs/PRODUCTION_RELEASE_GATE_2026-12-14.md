@@ -25,3 +25,10 @@ Candidate baseline: PR #46, `e49ef1f296398d82693e5ccdbe61ec9d8504dad3`. Main at 
 - Replace stale Cactus Run listing with city-flight copy.
 - Correct the observed iOS OCR punctuation mismatch. This is a verification fix, not a claim that iOS builds or distribution now pass.
 - Keep gameplay, creative identity, audio, signing, version and main unchanged pending final review.
+
+
+## Visual refinement — 2026-12-14
+- Shared studio-neutral tagline: “From a bird’s-eye view.” on the landing and player intros; retain the three-facet emblem and approved Twilight menu. No new publisher identity asserted. The previous visual-review screenshots predate this splash change.
+- Same warm text, responsive emblem sizing and violet backdrop, with compact landscape styling. iOS native launch background aligned to the Twilight dark base. Android native launch imagery and existing app icons retained pending device verification.
+- Website controls guide now describes tap, hold and release. No gameplay or audio code/timing changes.
+- CI now executes the responsive browser smoke and captures new portrait/landscape splash and menu screenshots. New screenshots and CI outcomes must be reviewed; this commit is not proof of passing. Physical Android and iOS presentation remain separate gates.

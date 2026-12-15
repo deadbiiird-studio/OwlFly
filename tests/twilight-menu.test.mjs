@@ -72,3 +72,19 @@ test("iOS visual gate checks current Fly control and bundled Twilight assets", (
     assert.ok(read("ios/ci/check-app.sh").includes(asset + ".svg"));
   }
 });
+
+
+test("Cinematic entrance uses the same independent identity on site and player", () => {
+  const tagline = "From a bird’s-eye view.";
+  for (const [name, pattern] of [
+    ["src/app/boot.js", /<p class="brandName">([^<]+)<\/p>/],
+    ["web/game.js", /<p class="brandName">([^<]+)<\/p>/],
+    ["web/home.html", /<span>(From a bird’s-eye view\.)<\/span>/],
+  ]) {
+    const source = read(name);
+    assert.equal(source.match(pattern)?.[1], tagline, name);
+    assert.doesNotMatch(source, /SkyGlass Partners<\/(p|span)>/);
+  }
+  assert.match(read("web/style.css"), /\.brandReduced \*/);
+  assert.match(read("web/home.css"), /prefers-reduced-motion:reduce/);
+});

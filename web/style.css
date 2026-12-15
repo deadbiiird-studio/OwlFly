@@ -547,7 +547,7 @@ input[type="range"] {
   display: block;
   width: clamp(86px, 25vw, 120px);
   height: auto;
-  margin: 0 auto 32px;
+  margin: 0 auto clamp(14px, 4vh, 24px);
   filter: drop-shadow(0 0 18px #eac77e42);
 }
 .brandFacet { animation: brandReveal 0.45s ease both; }
@@ -560,18 +560,13 @@ input[type="range"] {
 }
 .brandName {
   margin: 0;
-  font-size: clamp(1.25rem, 5vw, 2rem);
+  color: #fff2d2;
+  font-size: clamp(1.05rem, 4.2vw, 1.55rem);
   font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  animation: brandReveal 0.8s 0.25s ease both;
-}
-.brandPresents {
-  margin: 12px 0;
-  font-size: 0.8rem;
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  animation: brandReveal 0.7s 0.65s ease both;
+  letter-spacing: 0.055em;
+  line-height: 1.35;
+  text-wrap: balance;
+  animation: brandReveal 0.65s 0.46s ease both;
 }
 .brandWaiting * { animation-play-state: paused !important; }
 .brandReduced *, .brandReduced *::before { animation: none !important; }
@@ -715,4 +710,10 @@ input[type="range"] {
   background: url("./assets/brand/twilight-fly.svg") center / 100% 100% no-repeat;
   box-shadow: none;
   filter: drop-shadow(0 0 8px #ff851caa) drop-shadow(0 5px 5px #130b35aa);
+}
+
+/* Match the cinematic entrance on compact landscape phones. */
+@media (max-height: 420px) {
+  .brandEmblem { width: min(100px, 25vh); margin-bottom: 12px; }
+  .brandIntroContent { padding: 12px; }
 }

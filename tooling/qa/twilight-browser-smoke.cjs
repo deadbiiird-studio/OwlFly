@@ -30,6 +30,11 @@ async function main(){
   await cdp('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
   await cdp('Page.navigate',{url:'http://127.0.0.1:'+portEnv+'/index.html?viewport='+w});
   await until("document.querySelector('#brandIntro:not(.hidden)') !== null");
+  assert.equal(await ev("document.querySelector('.brandName').textContent"), "From a bird’s-eye view.");
+  await until("Number(getComputedStyle(document.querySelector('.brandName')).opacity) > .95");
+  const introBounds = await ev("(()=>{const r=document.querySelector('.brandName').getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom}})()");
+  assert.ok(introBounds.x >= 0 && introBounds.y >= 0 && introBounds.right <= w && introBounds.bottom <= h);
+  if(w===384 || w===832) await shot('owlfly-splash-'+w);
   await until("document.querySelector('#startBtn') && !document.querySelector('#menu').classList.contains('hidden')");
   await until("document.querySelector('.twilightWordmark').complete && document.querySelector('.twilightWordmark').naturalWidth > 0");
   const b=await ev("(()=>{const b=document.querySelector('#startBtn').getBoundingClientRect(); const m=document.querySelector('.twilightWordmark').getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,center:b.x+b.width/2,wordcenter:m.x+m.width/2,wordtop:m.top,wordbottom:m.bottom,buttons:document.querySelectorAll('#menu button').length,scene:getComputedStyle(document.querySelector('#menu')).backgroundImage}})()");
@@ -45,6 +50,7 @@ async function main(){
  await cdp('Emulation.setDeviceMetricsOverride',{width:384,height:832,deviceScaleFactor:1,mobile:false});
  await cdp('Page.navigate',{url:'http://127.0.0.1:'+portEnv+'/home.html'});
  await until("document.querySelector('.homeIntro') && getComputedStyle(document.querySelector('.homeIntro')).visibility==='visible'");
+ assert.equal(await ev("document.querySelector('.homeIntro span').textContent"), "From a bird’s-eye view.");
  await until("getComputedStyle(document.querySelector('.homeIntro')).visibility==='hidden'");
  await until("document.querySelector('.homeWordmark').naturalWidth>0");
  assert.equal(await ev("document.querySelector('.twilightFly').getAttribute('href')"),'./play.html');
