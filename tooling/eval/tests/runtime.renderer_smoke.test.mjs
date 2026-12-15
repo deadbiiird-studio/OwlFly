@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { Renderer } from "../../../src/render/renderer.js";
+import { Renderer, cloudTailDipGeometry } from "../../../src/render/renderer.js";
 import { GAME, OBSTACLE, OWL, SPAWN } from "../../../src/core/constants.js";
 import { ObstaclePair } from "../../../src/engine/entities/obstaclePair.js";
 
@@ -171,4 +171,23 @@ test("runtime renderer: a normal frame renders with sprite arrays and no browser
   };
 
   assert.doesNotThrow(() => renderer.render(state));
+});
+
+
+test("cloud tail wake dips only after the actual trailing contour passes the owl", () => {
+  const owl = { x: 140, y: 300 };
+  const speed = 300;
+  const bands = [{ x: 55, y: 0, w: 34, h: 190 }, { x: 65, y: 0, w: 24, h: 180 }];
+  const snapshot = JSON.stringify(bands);
+  const peak = cloudTailDipGeometry(bands, owl, speed);
+  assert.ok(peak);
+  assert.ok(peak.dipY > owl.y, "peak wake crosses owl elevation");
+  assert.ok(peak.x <= owl.x - OWL.RENDER_W/2 - 4, "stays behind the sprite");
+  assert.ok(peak.alpha <= .24);
+  assert.equal(cloudTailDipGeometry([{x: 120,y: 0,w: 30,h: 190}], owl, speed), null);
+  assert.equal(cloudTailDipGeometry([{x: 110,y: 0,w: 30,h: 190}], owl, speed), null);
+  assert.equal(cloudTailDipGeometry([{x: 0,y: 0,w: 20,h: 190}], owl, speed), null);
+  assert.equal(cloudTailDipGeometry(bands, owl, speed, true), null);
+  assert.equal(cloudTailDipGeometry([], owl, speed), null);
+  assert.equal(JSON.stringify(bands), snapshot, "no collision geometry mutation");
 });

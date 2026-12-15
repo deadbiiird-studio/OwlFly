@@ -703,7 +703,9 @@ input[type="range"] {
 
 /* Living impression screen: fixed skyline, fixed controls, one moving owl. */
 #menu.twilightMenu { overflow: hidden; isolation: isolate; }
-#menu.twilightMenu .minimalMenu { position: relative; z-index: 2; }
+/* Anchor the flight track to the full menu, not the centered panel. */
+#menu.twilightMenu .minimalMenu { position: static; z-index: auto; }
+#menu.twilightMenu .menuHero, #menu.twilightMenu .startRow { position: relative; z-index: 2; }
 #menu.twilightMenu .menuFlightTrack {
   --owl-size: clamp(46px, 11vmin, 78px);
   position: absolute; top: 13%; left: 0; width: 100%; height: var(--owl-size);
