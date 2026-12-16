@@ -1888,6 +1888,16 @@ class RoundCountdown {
   get label() { return this.finished ? "GO!" : String(Math.ceil(this.remaining)); }
 }
 
+// Fixed-step impact transition: freeze, fade out, reset under black, reveal.
+const ROUND_IMPACT_HOLD = 0.30;
+const ROUND_FADE_OUT = 0.25;
+const ROUND_REVEAL_SECONDS = 0.20;
+function roundImpactAt(elapsed) {
+  const t = Math.max(0, elapsed);
+  const fade = Math.max(0, Math.min(1, (t - ROUND_IMPACT_HOLD) / ROUND_FADE_OUT));
+  return { fade, restart: t + 1e-9 >= ROUND_IMPACT_HOLD + ROUND_FADE_OUT };
+}
+
 
 // ===== FILE: src/engine/gameLoop.js =====
 
@@ -2023,11 +2033,13 @@ class Owl {
         this.flightProfile.maxFallScale
       );
       this.y += this.vy * dt;
-      this.rot = rotationForVelocity(
+      const targetRot = rotationForVelocity(
         this.vy,
         this.flightProfile.rotUpScale,
         this.flightProfile.rotDownScale
       );
+      // Visual pitch follows velocity without a discontinuous jump on flap.
+      this.rot += (targetRot - this.rot) * (1 - Math.exp(-18 * dt));
       this._blink = Math.max(0, this._blink - dt);
     } else {
       this.vy = applyGravity(this.vy, dt);
@@ -2055,9 +2067,11 @@ class Owl {
 
   get wingFrameIndex() {
     if (this.flapT <= 0) return null;
-    if (this.flapT > 0.12) return 0;
-    if (this.flapT > 0.06) return 1;
-    return 2;
+    // Raised -> mid -> tucked -> extended. Matches the 0.20 s held-flap cadence.
+    if (this.flapT > 0.135) return 2;
+    if (this.flapT > 0.09) return 1;
+    if (this.flapT > 0.045) return 0;
+    return 1;
   }
 
   get wingAngle() {
@@ -3270,7 +3284,7 @@ class Renderer {
     if (!ctx) return;
 
     const reducedMotion = !!settings?.reducedMotion;
-    if (!reducedMotion) {
+    if (!reducedMotion && mode !== "crash" && !paused) {
       this._time += 1 / 60;
     }
 
@@ -3294,7 +3308,7 @@ class Renderer {
     for (const obstacle of spawner.active) {
       if (!obstacle?.active) continue;
       drawObstaclePair(ctx, obstacle, this.obstacleSprites, t, reducedMotion, theme);
-      if (mode === "playing" && !reducedMotion && !this.debugCollision) {
+      if ((mode === "playing" || mode === "crash") && !reducedMotion && !this.debugCollision) {
         drawCloudTailDip(ctx, obstacle, owl, theme);
       }
     }
@@ -3304,7 +3318,7 @@ class Renderer {
     }
 
     const owlFrames = playPhase === "glide" ? this.glideOwlFrames : this.owlFrames;
-    drawOwl(ctx, owl, owlFrames, t, reducedMotion, theme, playPhase);
+    drawOwl(ctx, owl, owlFrames, t, reducedMotion, theme, playPhase, mode);
 
     if (this.debugCollision && mode === "playing") {
       drawCollisionDebug(ctx, owl, spawner);
@@ -3330,6 +3344,11 @@ class Renderer {
 
     if (paused && (mode === "playing" || mode === "countdown")) {
       drawPauseOverlay(ctx);
+    }
+
+    if (state.roundFade > 0) {
+      ctx.fillStyle = `rgba(0,0,0,${clamp01(state.roundFade)})`;
+      ctx.fillRect(0, 0, GAME.BASE_WIDTH, GAME.BASE_HEIGHT);
     }
 
     ctx.restore();
@@ -3626,23 +3645,16 @@ function drawFractureOverlay(ctx, { theme, reducedMotion, playPhase, fracturePro
 }
 
 function drawCountdownOverlay(ctx, label, theme) {
-  const middle = GAME.BASE_WIDTH / 2;
-  const accent = theme?.ui?.accent || "#7ef3d2";
   ctx.save();
-  ctx.fillStyle = "rgba(7,12,24,0.65)";
-  roundRect(ctx, middle - 100, 220, 200, 170, 24);
-  ctx.fill();
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 3;
-  roundRect(ctx, middle - 100, 220, 200, 170, 24);
-  ctx.stroke();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 76px system-ui, sans-serif";
-  ctx.fillText(label, middle, 293);
-  ctx.font = "600 17px system-ui, sans-serif";
-  ctx.fillText("TAP TO FLAP", middle, 352);
+  ctx.strokeStyle = "rgba(7,12,24,0.85)";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.font = "bold 84px system-ui, sans-serif";
+  ctx.strokeText(label, GAME.BASE_WIDTH / 2, 293);
+  ctx.fillText(label, GAME.BASE_WIDTH / 2, 293);
   ctx.restore();
 }
 
@@ -3669,17 +3681,18 @@ function drawModeBanner(ctx, text, accent, y) {
   ctx.restore();
 }
 
-function drawOwl(ctx, owl, frames, t, reducedMotion, theme, playPhase) {
+function drawOwl(ctx, owl, frames, t, reducedMotion, theme, playPhase, mode) {
   if (!owl) return;
 
-  const frame = pickOwlFrame(frames, owl, t, reducedMotion);
+  const impacted = mode === "crash";
+  const frame = impacted ? frames[0] : pickOwlFrame(frames, owl, t, reducedMotion, mode);
   const x = owl.x;
   const y = owl.y + (OWL.RENDER_Y_OFFSET || 0);
   const rot = typeof owl.rot === "number" ? owl.rot : 0;
 
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(rot);
+  ctx.rotate(impacted ? rot - 0.28 : rot);
 
   if (isImgReady(frame)) {
     const aspect = frame.naturalHeight / Math.max(1, frame.naturalWidth);
@@ -3702,11 +3715,33 @@ function drawOwl(ctx, owl, frames, t, reducedMotion, theme, playPhase) {
     ctx.fill();
 
     ctx.globalAlpha = 1;
-    ctx.drawImage(frame, -w / 2, -h / 2, w, h);
+    // Approximate per-frame head registration; artwork and hitbox stay unchanged.
+    const anchors = [[0.65, 0.49], [0.75, 0.56], [0.67, 0.55]];
+    const [ax, ay] = anchors[frames.indexOf(frame)] || anchors[1];
+    const dx = (0.69 - ax) * w;
+    const dy = (0.53 - ay) * h;
+    ctx.drawImage(frame, -w / 2 + dx, -h / 2 + dy, w, h);
   } else {
     drawFallbackOwl(ctx, theme, playPhase);
   }
 
+  // A static, non-flashing stunned pose using the original owl artwork.
+  if (impacted) {
+    ctx.fillStyle = "#ffe3a0";
+    for (const [sx, sy, r] of [[-19, -26, 5], [8, -35, 6], [28, -23, 4]]) {
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - r);
+      ctx.lineTo(sx + r * 0.4, sy - r * 0.4);
+      ctx.lineTo(sx + r, sy);
+      ctx.lineTo(sx + r * 0.4, sy + r * 0.4);
+      ctx.lineTo(sx, sy + r);
+      ctx.lineTo(sx - r * 0.4, sy + r * 0.4);
+      ctx.lineTo(sx - r, sy);
+      ctx.lineTo(sx - r * 0.4, sy - r * 0.4);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
   ctx.restore();
 }
 
@@ -4117,21 +4152,16 @@ function pickFrame(frames, t, fps, reducedMotion) {
   return frames[i] || frames[0] || null;
 }
 
-function pickOwlFrame(frames, owl, t, reducedMotion) {
+function pickOwlFrame(frames, owl, t, reducedMotion, mode) {
   if (!Array.isArray(frames) || frames.length < 3) return null;
-  // Wing position communicates input and remains visible in reduced motion.
   if (Number.isInteger(owl?.wingFrameIndex)) {
     return frames[owl.wingFrameIndex] || frames[1];
   }
-
-  if (typeof owl?.wingAngle === "number") {
-    if (owl.wingAngle < -0.25) return frames[0];
-    if (owl.wingAngle > 0.25) return frames[2];
-    return frames[1];
+  if (mode === "countdown" && !reducedMotion) {
+    const cycle = [2, 1, 0, 1];
+    return frames[cycle[Math.floor((owl.animT || 0) * 8) % cycle.length]] || frames[1];
   }
-
-  if (reducedMotion) return frames[1] || frames[0] || null;
-  return frames[Math.floor(t * 10) % 3] || frames[1] || frames[0] || null;
+  return frames[1] || frames[0] || null;
 }
 
 function isImgReady(img) {
@@ -4553,7 +4583,8 @@ class HudUI {
     this._onToggleMute = null;
   }
 
-  show({ muted = false, onToggleMute } = {}) {
+  show({ muted = false, best = 0, onToggleMute, onMenu } = {}) {
+    clearTimeout(this._toastTimer);
     this._onToggleMute = onToggleMute || null;
 
     this.el.classList.remove("hidden");
@@ -4562,9 +4593,11 @@ class HudUI {
         <div class="hudScore">
           <span class="hudLabel">Score</span>
           <strong class="scorePill" id="scorePill">0</strong>
+          <span class="hudLabel" id="bestScore" aria-label="Best score">Best ${best}</span>
         </div>
 
         <div class="hudActions">
+          <button type="button" class="hudIconBtn" id="flightMenuBtn" aria-label="Return to menu">⌂</button>
           <button type="button" class="hudIconBtn" id="muteBtn" aria-label="Toggle mute">
             ${muted ? "🔇" : "🔊"}
           </button>
@@ -4579,10 +4612,16 @@ class HudUI {
     this._toastEl = this.el.querySelector("#toast");
 
     this._muteBtn?.addEventListener("click", () => this._onToggleMute?.());
+    this.el.querySelector("#flightMenuBtn")?.addEventListener("click", () => onMenu?.());
   }
 
   setScore(score) {
     if (this._pill) this._pill.textContent = String(score);
+  }
+
+  setBest(best) {
+    const el = this.el.querySelector("#bestScore");
+    if (el) el.textContent = `Best ${best}`;
   }
 
   setMuted(muted) {
@@ -5067,6 +5106,9 @@ hit: audioCandidates("hit.wav"),
     mode: "intro",
     countdownLabel: "",
     goTimer: 0,
+    roundFade: 0,
+    impactElapsed: 0,
+    revealRemaining: 0,
     paused: false,
     playPhase: "normal",
     fractureTimer: 0,
@@ -5165,7 +5207,7 @@ hit: audioCandidates("hit.wav"),
       clearTimeout(introTimer);
        music.stop();
       audio.setActive(false);
-      if (state.mode === "playing" || state.mode === "countdown") {
+      if (state.mode === "playing" || state.mode === "countdown" || state.mode === "crash") {
         needsResume = true;
         state.paused = true;
       }
@@ -5174,7 +5216,7 @@ hit: audioCandidates("hit.wav"),
     }
     loop.start();
     loop.setPaused(state.paused);
-    if (needsResume && (state.mode === "playing" || state.mode === "countdown")) {
+    if (needsResume && (state.mode === "playing" || state.mode === "countdown" || state.mode === "crash")) {
       resumePanel.classList.remove("hidden");
     } else {
       needsResume = false;
@@ -5315,15 +5357,21 @@ hit: audioCandidates("hit.wav"),
     }
 
     if (!foreground || startEpoch !== activityEpoch) return;
-    input.consumeJump();
+    beginCountdown(false);
+  }
 
+  function beginCountdown(automatic) {
+    input.requireFreshPress();
     hardResetRun();
     scoring.reset();
     countdown.reset();
     state.countdownLabel = countdown.label;
     state.goTimer = 0;
     state.mode = "countdown";
-    audio.playCountdownTone(3);
+    state.impactElapsed = 0;
+    state.revealRemaining = automatic ? ROUND_REVEAL_SECONDS : 0;
+    state.roundFade = automatic ? 1 : 0;
+    if (!automatic) audio.playCountdownTone(3);
 
     runEarned = [];
     runUnlockedThemes = [];
@@ -5334,9 +5382,11 @@ hit: audioCandidates("hit.wav"),
     uiHud.show({
       muted: settings.muted,
       onToggleMute: () => toggleMute(),
+      best: scoring.best,
+      onMenu: () => toMenu(),
     });
     uiHud.setScore(0);
-    uiHud.toast?.("Tap to flap · Hold to climb", 2400);
+    if (!automatic) uiHud.toast?.("Tap to flap · Hold to climb", 2400);
 
     applyMusicState();
   }
@@ -5350,7 +5400,11 @@ hit: audioCandidates("hit.wav"),
     loop.setPaused(false);
     state.countdownLabel = "";
     state.goTimer = 0;
+    state.roundFade = 0;
+    state.impactElapsed = 0;
+    state.revealRemaining = 0;
     state.paused = false;
+    input.requireFreshPress();
 
     uiHud.hide();
     uiOver.hide();
@@ -5381,35 +5435,6 @@ hit: audioCandidates("hit.wav"),
     applyMusicState();
   }
 
-  function gameOver() {
-    state.mode = "gameover";
-    state.paused = false;
-    needsResume = false;
-    resumePanel.classList.add("hidden");
-    loop.setPaused(false);
-    if (foreground) {
-      audio.setActive(true);
-      if (audio.getContext()) void prime();
-    }
-    uiHud.hide();
-
-    uiOver.show({
-      score: scoring.score,
-      best: scoring.best,
-      muted: settings.muted,
-      musicEnabled: settings.musicEnabled !== false,
-      audio: settings.audio,
-      earned: runEarned,
-      unlockedThemes: runUnlockedThemes.map((id) => getTheme(id)),
-      onRestart: () => startGame(),
-      onMenu: () => toMenu(),
-      onOptions: () => toMenu(true),
-      onToggleMute: () => toggleMute(),
-    });
-
-    applyMusicState();
-  }
-
   function toggleMute() {
     settings.muted = !settings.muted;
     audio.setMuted(settings.muted);
@@ -5417,7 +5442,6 @@ hit: audioCandidates("hit.wav"),
     applyMusicState();
 
     if (state.mode === "menu") toMenu(menuOptions);
-    if (state.mode === "gameover") gameOver();
     uiHud.setMuted(settings.muted);
   }
 
@@ -5427,7 +5451,6 @@ hit: audioCandidates("hit.wav"),
     applyMusicState();
 
     if (state.mode === "menu") toMenu(menuOptions);
-    if (state.mode === "gameover") gameOver();
   }
 
   function updateAudio(partial) {
@@ -5454,7 +5477,6 @@ hit: audioCandidates("hit.wav"),
     applyMusicState();
 
     if (state.mode === "menu") toMenu(menuOptions);
-    if (state.mode === "gameover") gameOver();
   }
 
   function playSfx(key, opts = {}) {
@@ -5559,6 +5581,7 @@ hit: audioCandidates("hit.wav"),
         state.rewards.splice(i, 1);
         scoring.onCollectReward(FRACTURE.REWARD_POINTS);
         uiHud.setScore(scoring.score);
+        uiHud.setBest(scoring.best);
         playSfx("score", { gain: 0.82 });
         continue;
       }
@@ -5600,7 +5623,7 @@ hit: audioCandidates("hit.wav"),
   }
 
   function crash() {
-    // One authoritative crash per run, including the game-over delay.
+    // One authoritative collision and score receipt per run.
     if (!owl.alive) return;
     owl.kill();
     scoring.onCrash();
@@ -5613,14 +5636,13 @@ hit: audioCandidates("hit.wav"),
       profileDirty = false;
     }
 
+    state.mode = "crash";
+    state.paused = false;
+    state.impactElapsed = 0;
+    state.roundFade = 0;
+    input.requireFreshPress();
     loop.setPaused(false);
-
-    setTimeout(() => {
-      if (state.mode === "playing") {
-        state.mode = "gameover";
-        gameOver();
-      }
-    }, 260);
+    uiHud.setBest(scoring.best);
   }
 
   function step(dt) {
@@ -5634,12 +5656,28 @@ hit: audioCandidates("hit.wav"),
       loop.setPaused(state.paused);
     }
 
+    if (state.mode === "crash") {
+      input.consumeJump();
+      state.impactElapsed += Math.max(0, dt);
+      const transition = roundImpactAt(state.impactElapsed);
+      state.roundFade = transition.fade;
+      if (transition.restart) beginCountdown(true);
+      return;
+    }
+
     if (state.mode === "countdown") {
       // Simulate safe stationary flight while the skyline keeps moving.
       // Physics, obstacles, collisions and scoring do not run until GO.
       input.consumeJump();
       if (!state.paused && dt > 0) {
         owl.animT += dt;
+        if (state.revealRemaining > 0) {
+          state.revealRemaining = Math.max(0, state.revealRemaining - dt);
+          if (state.revealRemaining < 1e-9) state.revealRemaining = 0;
+          state.roundFade = state.revealRemaining / ROUND_REVEAL_SECONDS;
+          if (state.revealRemaining === 0) audio.playCountdownTone(3);
+          return;
+        }
         const cue = countdown.advance(dt);
         state.countdownLabel = countdown.label;
         if (cue !== null) audio.playCountdownTone(cue);
@@ -5657,9 +5695,6 @@ hit: audioCandidates("hit.wav"),
       if (state.mode === "menu") {
         input.consumeJump();
         return;
-      }
-      if (state.mode === "gameover" && input.consumeJump()) {
-        startGame();
       }
       return;
     }
@@ -5738,6 +5773,7 @@ hit: audioCandidates("hit.wav"),
         o.passed = true;
         scoring.onPassObstacle();
         uiHud.setScore(scoring.score);
+        uiHud.setBest(scoring.best);
         playSfx("score", { gain: 1.0 });
         handleProgress({ type: "score", score: scoring.score });
       }
@@ -5746,6 +5782,7 @@ hit: audioCandidates("hit.wav"),
 
   function render() {
     renderer.render(state);
+    hudEl.style.opacity = String(1 - state.roundFade);
   }
 
   const loop = new GameLoop(step, render);

@@ -89,7 +89,7 @@ export class Renderer {
     if (!ctx) return;
 
     const reducedMotion = !!settings?.reducedMotion;
-    if (!reducedMotion) {
+    if (!reducedMotion && mode !== "crash" && !paused) {
       this._time += 1 / 60;
     }
 
@@ -113,7 +113,7 @@ export class Renderer {
     for (const obstacle of spawner.active) {
       if (!obstacle?.active) continue;
       drawObstaclePair(ctx, obstacle, this.obstacleSprites, t, reducedMotion, theme);
-      if (mode === "playing" && !reducedMotion && !this.debugCollision) {
+      if ((mode === "playing" || mode === "crash") && !reducedMotion && !this.debugCollision) {
         drawCloudTailDip(ctx, obstacle, owl, theme);
       }
     }
@@ -123,7 +123,7 @@ export class Renderer {
     }
 
     const owlFrames = playPhase === "glide" ? this.glideOwlFrames : this.owlFrames;
-    drawOwl(ctx, owl, owlFrames, t, reducedMotion, theme, playPhase);
+    drawOwl(ctx, owl, owlFrames, t, reducedMotion, theme, playPhase, mode);
 
     if (this.debugCollision && mode === "playing") {
       drawCollisionDebug(ctx, owl, spawner);
@@ -149,6 +149,11 @@ export class Renderer {
 
     if (paused && (mode === "playing" || mode === "countdown")) {
       drawPauseOverlay(ctx);
+    }
+
+    if (state.roundFade > 0) {
+      ctx.fillStyle = `rgba(0,0,0,${clamp01(state.roundFade)})`;
+      ctx.fillRect(0, 0, GAME.BASE_WIDTH, GAME.BASE_HEIGHT);
     }
 
     ctx.restore();
@@ -445,23 +450,16 @@ function drawFractureOverlay(ctx, { theme, reducedMotion, playPhase, fracturePro
 }
 
 function drawCountdownOverlay(ctx, label, theme) {
-  const middle = GAME.BASE_WIDTH / 2;
-  const accent = theme?.ui?.accent || "#7ef3d2";
   ctx.save();
-  ctx.fillStyle = "rgba(7,12,24,0.65)";
-  roundRect(ctx, middle - 100, 220, 200, 170, 24);
-  ctx.fill();
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 3;
-  roundRect(ctx, middle - 100, 220, 200, 170, 24);
-  ctx.stroke();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#ffffff";
-  ctx.font = "bold 76px system-ui, sans-serif";
-  ctx.fillText(label, middle, 293);
-  ctx.font = "600 17px system-ui, sans-serif";
-  ctx.fillText("TAP TO FLAP", middle, 352);
+  ctx.strokeStyle = "rgba(7,12,24,0.85)";
+  ctx.lineWidth = 4;
+  ctx.lineJoin = "round";
+  ctx.font = "bold 84px system-ui, sans-serif";
+  ctx.strokeText(label, GAME.BASE_WIDTH / 2, 293);
+  ctx.fillText(label, GAME.BASE_WIDTH / 2, 293);
   ctx.restore();
 }
 
@@ -488,17 +486,18 @@ function drawModeBanner(ctx, text, accent, y) {
   ctx.restore();
 }
 
-function drawOwl(ctx, owl, frames, t, reducedMotion, theme, playPhase) {
+function drawOwl(ctx, owl, frames, t, reducedMotion, theme, playPhase, mode) {
   if (!owl) return;
 
-  const frame = pickOwlFrame(frames, owl, t, reducedMotion);
+  const impacted = mode === "crash";
+  const frame = impacted ? frames[0] : pickOwlFrame(frames, owl, t, reducedMotion, mode);
   const x = owl.x;
   const y = owl.y + (OWL.RENDER_Y_OFFSET || 0);
   const rot = typeof owl.rot === "number" ? owl.rot : 0;
 
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(rot);
+  ctx.rotate(impacted ? rot - 0.28 : rot);
 
   if (isImgReady(frame)) {
     const aspect = frame.naturalHeight / Math.max(1, frame.naturalWidth);
@@ -521,11 +520,33 @@ function drawOwl(ctx, owl, frames, t, reducedMotion, theme, playPhase) {
     ctx.fill();
 
     ctx.globalAlpha = 1;
-    ctx.drawImage(frame, -w / 2, -h / 2, w, h);
+    // Approximate per-frame head registration; artwork and hitbox stay unchanged.
+    const anchors = [[0.65, 0.49], [0.75, 0.56], [0.67, 0.55]];
+    const [ax, ay] = anchors[frames.indexOf(frame)] || anchors[1];
+    const dx = (0.69 - ax) * w;
+    const dy = (0.53 - ay) * h;
+    ctx.drawImage(frame, -w / 2 + dx, -h / 2 + dy, w, h);
   } else {
     drawFallbackOwl(ctx, theme, playPhase);
   }
 
+  // A static, non-flashing stunned pose using the original owl artwork.
+  if (impacted) {
+    ctx.fillStyle = "#ffe3a0";
+    for (const [sx, sy, r] of [[-19, -26, 5], [8, -35, 6], [28, -23, 4]]) {
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - r);
+      ctx.lineTo(sx + r * 0.4, sy - r * 0.4);
+      ctx.lineTo(sx + r, sy);
+      ctx.lineTo(sx + r * 0.4, sy + r * 0.4);
+      ctx.lineTo(sx, sy + r);
+      ctx.lineTo(sx - r * 0.4, sy + r * 0.4);
+      ctx.lineTo(sx - r, sy);
+      ctx.lineTo(sx - r * 0.4, sy - r * 0.4);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
   ctx.restore();
 }
 
@@ -936,21 +957,16 @@ function pickFrame(frames, t, fps, reducedMotion) {
   return frames[i] || frames[0] || null;
 }
 
-function pickOwlFrame(frames, owl, t, reducedMotion) {
+function pickOwlFrame(frames, owl, t, reducedMotion, mode) {
   if (!Array.isArray(frames) || frames.length < 3) return null;
-  // Wing position communicates input and remains visible in reduced motion.
   if (Number.isInteger(owl?.wingFrameIndex)) {
     return frames[owl.wingFrameIndex] || frames[1];
   }
-
-  if (typeof owl?.wingAngle === "number") {
-    if (owl.wingAngle < -0.25) return frames[0];
-    if (owl.wingAngle > 0.25) return frames[2];
-    return frames[1];
+  if (mode === "countdown" && !reducedMotion) {
+    const cycle = [2, 1, 0, 1];
+    return frames[cycle[Math.floor((owl.animT || 0) * 8) % cycle.length]] || frames[1];
   }
-
-  if (reducedMotion) return frames[1] || frames[0] || null;
-  return frames[Math.floor(t * 10) % 3] || frames[1] || frames[0] || null;
+  return frames[1] || frames[0] || null;
 }
 
 function isImgReady(img) {

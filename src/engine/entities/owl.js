@@ -68,11 +68,13 @@ export class Owl {
         this.flightProfile.maxFallScale
       );
       this.y += this.vy * dt;
-      this.rot = rotationForVelocity(
+      const targetRot = rotationForVelocity(
         this.vy,
         this.flightProfile.rotUpScale,
         this.flightProfile.rotDownScale
       );
+      // Visual pitch follows velocity without a discontinuous jump on flap.
+      this.rot += (targetRot - this.rot) * (1 - Math.exp(-18 * dt));
       this._blink = Math.max(0, this._blink - dt);
     } else {
       this.vy = applyGravity(this.vy, dt);
@@ -100,9 +102,11 @@ export class Owl {
 
   get wingFrameIndex() {
     if (this.flapT <= 0) return null;
-    if (this.flapT > 0.12) return 0;
-    if (this.flapT > 0.06) return 1;
-    return 2;
+    // Raised -> mid -> tucked -> extended. Matches the 0.20 s held-flap cadence.
+    if (this.flapT > 0.135) return 2;
+    if (this.flapT > 0.09) return 1;
+    if (this.flapT > 0.045) return 0;
+    return 1;
   }
 
   get wingAngle() {
