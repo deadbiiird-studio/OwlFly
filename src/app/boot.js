@@ -450,7 +450,7 @@ hit: audioCandidates("hit.wav"),
       clearTimeout(introTimer);
        music.stop();
       audio.setActive(false);
-      if (state.mode === "playing" || state.mode === "countdown") {
+      if (state.mode === "playing" || state.mode === "countdown" || state.mode === "crash") {
         needsResume = true;
         state.paused = true;
       }
@@ -459,7 +459,7 @@ hit: audioCandidates("hit.wav"),
     }
     loop.start();
     loop.setPaused(state.paused);
-    if (needsResume && (state.mode === "playing" || state.mode === "countdown")) {
+    if (needsResume && (state.mode === "playing" || state.mode === "countdown" || state.mode === "crash")) {
       resumePanel.classList.remove("hidden");
     } else {
       needsResume = false;
