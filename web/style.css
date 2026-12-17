@@ -734,3 +734,61 @@ input[type="range"] {
   #menu.twilightMenu .menuFlightTrack { animation: none; transform: none; left: 12%; }
   #menu.twilightMenu .menuFlightOwl { animation: none; }
 }
+
+/* A clear, compact home affordance; the existing HUD action remains unchanged. */
+.hudHomeBtn {
+  width: auto; min-width: 44px; padding: 0 11px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  flex-shrink: 0; border-radius: 12px;
+  border: 1px solid rgba(255, 230, 173, .48);
+  background: rgba(10, 18, 37, .86); color: #ffe3a0;
+  font-size: .78rem; font-weight: 700; letter-spacing: .02em;
+}
+.hudHomeBtn:focus-visible { outline: 2px solid #ffe3a0; outline-offset: 3px; }
+.hudHomeBtn:active { background: rgba(45, 38, 60, .96); }
+@media (max-width: 370px) {
+  .hudHomeBtn { width: 44px; padding: 0; }
+  .hudHomeLabel { display: none; }
+}
+
+/* From → A → Birds → Eye → View: only one word is visible at a time. */
+.brandIntro { overflow: hidden; background: #070613; }
+.brandIntro.brandSequence .brandEmblem {
+  animation: brandMarkerExit 550ms ease-in-out both;
+}
+.brandWords { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; pointer-events: none; }
+.brandWords span {
+  position: absolute; opacity: 0;
+  white-space: nowrap;
+  font: italic 900 clamp(2.8rem, min(14vw, 23vh), 6.8rem)/1 system-ui, sans-serif;
+  letter-spacing: -.035em;
+  color: #ffdb90;
+  background: linear-gradient(180deg, #fff0b9 10%, #ffbd62 62%, #e17d38);
+  background-clip: text; -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 8px #ed9b382e);
+}
+.brandSequence .brandWords span {
+  animation: brandWordSweep 740ms linear both;
+  animation-delay: calc(550ms + var(--word-index) * 740ms);
+}
+@keyframes brandMarkerExit {
+  0% { opacity: 0; transform: scale(.92); }
+  30%, 66% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(.98); }
+}
+@keyframes brandWordSweep {
+  0% { opacity: 0; transform: translateX(-110vw); }
+  24% { opacity: 1; transform: translateX(-13vw); }
+  50% { opacity: 1; transform: translateX(0); }
+  76% { opacity: 1; transform: translateX(13vw); }
+  100% { opacity: 0; transform: translateX(110vw); }
+}
+.brandReduced .brandEmblem { display: none; }
+.brandReduced .brandWords {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap;
+  align-content: center; padding: 16px; gap: .35em;
+}
+.brandReduced .brandWords span {
+  position: static; transform: none; opacity: 1;
+  font-size: clamp(1.65rem, 6vw, 3.4rem);
+}

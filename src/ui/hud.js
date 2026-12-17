@@ -22,7 +22,12 @@ export class HudUI {
         </div>
 
         <div class="hudActions">
-          <button type="button" class="hudIconBtn" id="flightMenuBtn" aria-label="Return to menu">⌂</button>
+          <button type="button" class="hudIconBtn hudHomeBtn" id="flightMenuBtn" aria-label="Return to menu">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+              <path d="m3 10 9-7 9 7M6 9v12h12V9M10 21v-7h4v7"/>
+            </svg>
+            <span class="hudHomeLabel">Home</span>
+          </button>
           <button type="button" class="hudIconBtn" id="muteBtn" aria-label="Toggle mute">
             ${muted ? "🔇" : "🔊"}
           </button>

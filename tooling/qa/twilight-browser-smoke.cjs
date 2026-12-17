@@ -26,13 +26,39 @@ async function main(){
  async function until(expression,ms=6000){let start=Date.now();while(Date.now()-start<ms){if(await ev(expression))return;await sleep(80)}throw Error('timeout '+expression)}
  async function shot(name){const {data}=await cdp('Page.captureScreenshot',{format:'png'});writeFileSync(path.join(outputDir,name+'.png'),Buffer.from(data,'base64'))}
  await cdp('Page.enable'); await cdp('Runtime.enable');
+ // Observe the canvas itself, rather than inferring round behavior from hidden DOM.
+ await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`(() => {
+   const trace = window.__owlflyRoundTrace = [];
+   const proto = CanvasRenderingContext2D.prototype;
+   const push = (event) => { if (trace[trace.length - 1] !== event) trace.push(event); };
+   const text = proto.fillText, fill = proto.fill, rect = proto.fillRect;
+   proto.fillText = function(label, ...rest) {
+     if (this.canvas.id === 'game' && ['3','2','1','GO!'].includes(String(label))) push(String(label));
+     return text.call(this, label, ...rest);
+   };
+   proto.fill = function(...args) {
+     if (this.canvas.id === 'game' && this.fillStyle === '#ffe3a0') push('stunned');
+     return fill.apply(this,args);
+   };
+   proto.fillRect = function(x,y,w,h) {
+     if (this.canvas.id === 'game' && x === 0 && y === 0 && w === 480 && h === 800 &&
+         (this.fillStyle.startsWith('rgba(0, 0, 0,') || this.fillStyle === '#000000')) push('fade');
+     return rect.call(this,x,y,w,h);
+   };
+ })();`});
+
  for(const [w,h] of [[360,640],[384,832],[832,384],[1280,720]]){
   await cdp('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
   await cdp('Page.navigate',{url:'http://127.0.0.1:'+portEnv+'/index.html?viewport='+w});
   await until("document.querySelector('#brandIntro:not(.hidden)') !== null");
   await until("Number(getComputedStyle(document.querySelector('.brandEmblem')).opacity) > .95");
-  assert.equal(await ev("document.querySelector('#brandIntro').textContent.trim()"), "");
+  assert.deepEqual(await ev("[...document.querySelectorAll('.brandWords span')].map(e=>e.textContent)"), ["From","A","Birds","Eye","View"]);
   if(w===384 || w===832) await shot('owlfly-marker-'+w);
+  if(w===384){
+   await until("Number(getComputedStyle(document.querySelector('.brandWords span:nth-child(3)')).opacity) > .95");
+   assert.equal(await ev("[...document.querySelectorAll('.brandWords span')].filter(e=>Number(getComputedStyle(e).opacity)>.05).length"),1);
+   await shot('owlfly-splash-word');
+  }
   await until("document.querySelector('#startBtn') && !document.querySelector('#menu').classList.contains('hidden')");
   await until("document.querySelector('.twilightWordmark').complete && document.querySelector('.twilightWordmark').naturalWidth > 0");
   const b=await ev("(()=>{const b=document.querySelector('#startBtn').getBoundingClientRect(); const m=document.querySelector('.twilightWordmark').getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,center:b.x+b.width/2,wordcenter:m.x+m.width/2,wordtop:m.top,wordbottom:m.bottom,buttons:document.querySelectorAll('#menu button').length,scene:getComputedStyle(document.querySelector('#menu')).backgroundImage}})()");
@@ -54,6 +80,21 @@ async function main(){
   await until("document.querySelector('#menu').classList.contains('hidden') && !document.querySelector('#hud').classList.contains('hidden')");
   assert.equal(await ev("document.querySelector('#menu').classList.contains('twilightMenu')"),false);
   console.log('PASS Fly enters round; menu art removed');
+  if(w===384){
+   await until("window.__owlflyRoundTrace.includes('3')");
+   await shot('owlfly-countdown-polished');
+   await until("window.__owlflyRoundTrace.includes('stunned')",10000);
+   await shot('owlfly-impact-polished');
+   await until("window.__owlflyRoundTrace.slice(window.__owlflyRoundTrace.indexOf('stunned')+1).includes('3')",4000);
+   const trace=await ev('window.__owlflyRoundTrace');
+   const required=['3','2','1','GO!','stunned','fade','3'];
+   let cursor=-1;
+   for(const event of required){cursor=trace.indexOf(event,cursor+1);assert.ok(cursor>=0,'missing '+event+' in '+trace.join(','))}
+   assert.equal(await ev("document.querySelector('#gameover').classList.contains('hidden')"),true);
+   await shot('owlfly-restart-polished');
+   console.log('PASS visible 3-2-1-GO, collision pose, fade, automatic countdown; no game-over panel');
+  }
+
  }
  await cdp('Emulation.setDeviceMetricsOverride',{width:384,height:832,deviceScaleFactor:1,mobile:false});
  await cdp('Page.navigate',{url:'http://127.0.0.1:'+portEnv+'/home.html'});

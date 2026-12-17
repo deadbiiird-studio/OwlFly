@@ -394,6 +394,13 @@ hit: audioCandidates("hit.wav"),
         <path class="brandFacet brandFacet3" d="M6 103 L60 72 L114 103 Z"/>
         <path class="brandOutline" d="M60 5 L114 103 L6 103 Z M60 5 V72 L6 103 M60 72 L114 103"/>
       </svg>
+      <div class="brandWords" aria-hidden="true">
+        <span style="--word-index:0">From</span>
+        <span style="--word-index:1">A</span>
+        <span style="--word-index:2">Birds</span>
+        <span style="--word-index:3">Eye</span>
+        <span style="--word-index:4">View</span>
+      </div>
      </div>`;
   const resumePanel = ensureUi("resumeFlight");
   resumePanel.className = "resumeFlight hidden";
@@ -412,8 +419,11 @@ hit: audioCandidates("hit.wav"),
     if (state.mode !== "intro" || !foreground) return;
     const reduced = settings.reducedMotion || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     intro.classList.toggle("brandReduced", !!reduced);
-    // A brief silent mark; no autoplay dependency and no extended branding.
-    introTimer = setTimeout(finishIntro, reduced ? 350 : 800);
+    // Replay the sequence from the first word if the app resumes mid-splash.
+    intro.classList.remove("brandSequence");
+    void intro.offsetWidth;
+    intro.classList.add("brandSequence");
+    introTimer = setTimeout(finishIntro, reduced ? 1200 : 4400);
   }
 
   function resumeFlight() {
