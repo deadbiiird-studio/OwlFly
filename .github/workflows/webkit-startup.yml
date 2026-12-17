@@ -1,0 +1,25 @@
+name: WebKit mobile startup regression
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "web/**"
+      - "tooling/build.mjs"
+      - "tooling/qa/webkit-startup.mjs"
+      - ".github/workflows/webkit-startup.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  webkit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tooling/build.mjs
+      - run: npm install --no-save --package-lock=false playwright@1.62.1
+      - run: npx playwright install --with-deps webkit
+      - run: node tooling/qa/webkit-startup.mjs

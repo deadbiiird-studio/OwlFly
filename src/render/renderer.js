@@ -58,8 +58,8 @@ export class Renderer {
 
   setObstacleSprites({ clouds = [], buildings = [] } = {}) {
     this.obstacleSprites = {
-      clouds: Array.isArray(clouds) ? clouds.filter(Boolean) : [],
-      buildings: Array.isArray(buildings) ? buildings.filter(Boolean) : [],
+      clouds: Array.isArray(clouds) ? clouds.slice() : [],
+      buildings: Array.isArray(buildings) ? buildings.slice() : [],
     };
   }
 
@@ -305,14 +305,7 @@ function drawTopCloudHazard(ctx, obstacle, bounds, frames, t, reducedMotion, the
       h: clusterH * 0.96,
     });
   } else {
-    drawFallbackCloudCluster(
-      ctx,
-      bounds.x + bounds.w * 0.5,
-      y + clusterH * 0.56,
-      baseW,
-      clusterH,
-      theme
-    );
+    drawFallbackHazardBands(ctx, obstacle.getRects().top.bands, "#8b9fbc");
   }
 
   ctx.save();
@@ -330,7 +323,7 @@ function drawBottomBuildingHazard(ctx, obstacle, bounds, frames, theme) {
   const groundAnchorY = GAME.BASE_HEIGHT - VISION_OBSTACLE_SCALE.buildingGroundInset;
   const towerBounds = obstacle.getTowerSpriteBounds?.();
   if (towerBounds) {
-    // The loader compacts partial frame sets, so their indexes may have shifted.
+    // Missing artwork must not substitute another variant with a different hitbox.
     const frame = frames.length === frameCount ? frames[variant.frameIndex] : null;
     if (isImgReady(frame)) {
       drawImageContainBottom(ctx, frame, towerBounds);
@@ -374,7 +367,7 @@ function drawBottomBuildingHazard(ctx, obstacle, bounds, frames, theme) {
   if (isImgReady(frame)) {
     drawImageContainBottom(ctx, frame, { x, y, w: spriteW, h: spriteH });
   } else {
-    drawFallbackBuilding(ctx, x + spriteW * 0.5, y, spriteW, spriteH, theme);
+    drawFallbackHazardBands(ctx, obstacle.getRects().bottom.bands, theme?.ground?.silhouette || "#261724");
   }
 
   drawBuildingGroundShadow(ctx, bounds, spriteW, theme);
@@ -785,6 +778,15 @@ function drawContainImage(ctx, img, bounds) {
   ctx.drawImage(img, dx, dy, dw, dh);
 }
 
+// For slow or failed sprite downloads, show the same occupied geometry that
+// collision tests use instead of a generic illustration with invisible edges.
+export function drawFallbackHazardBands(ctx, bands, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  for (const band of bands) ctx.fillRect(band.x, band.y, band.w, band.h);
+  ctx.restore();
+}
+
 function drawFallbackCloudCluster(ctx, x, y, w, h, theme) {
   const g = ctx.createLinearGradient(x, y - h * 0.5, x, y + h * 0.7);
   g.addColorStop(0, theme?.clouds?.top || "rgba(255,255,255,0.28)");
@@ -970,9 +972,8 @@ function ensureVisualVariant(obstacle, frames, kind, preferredCount) {
 }
 
 function pickIndexedFrame(frames, index) {
-  if (!Array.isArray(frames) || !frames.length) return null;
-  const safeIndex = Math.max(0, Math.min(frames.length - 1, Number.isFinite(index) ? index : 0));
-  return frames[safeIndex] || frames[0] || null;
+  if (!Array.isArray(frames) || !Number.isInteger(index)) return null;
+  return frames[index] || null;
 }
 
 function pickFrame(frames, t, fps, reducedMotion) {

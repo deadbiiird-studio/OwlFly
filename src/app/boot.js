@@ -106,28 +106,22 @@ async function loadOptionalImage(candidates) {
 
 async function configureServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
+  // Capacitor uses bundled assets, not the public website's worker.
+  if (window.Capacitor?.isNativePlatform?.() || location.protocol === "capacitor:") return;
 
   if (isLocalDev()) {
-    try {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map((reg) => reg.unregister()));
-    } catch (error) {
-      console.warn("Failed to unregister service workers in local dev:", error);
-    }
-
-    try {
-      if ("caches" in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((key) => caches.delete(key)));
-      }
-    } catch (error) {
-      console.warn("Failed to clear cache storage in local dev:", error);
-    }
-
+    // Only remove OwlFly's own development worker, not all origin data.
+    const own = new URL("./sw.js", location.href).href;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.filter(reg => [reg.active, reg.waiting, reg.installing]
+      .some(worker => worker?.scriptURL === own)).map(reg => reg.unregister()));
     return;
   }
 
-  await navigator.serviceWorker.register("./sw.js");
+  // The worker has no fetch handler: network navigation and the deployment's
+  // revisioned script/CSS URLs stay authoritative. Never force a mid-run reload.
+  const registration = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
+  await registration.update();
 }
 
 function getDefaultProfile() {
@@ -209,7 +203,7 @@ function rewardSpriteCandidates() {
   ]);
 }
 
-async function loadFrameSet(count, candidateFactory, label) {
+async function loadFrameSet(count, candidateFactory, label, onFrame) {
   const frames = await Promise.all(
     Array.from({ length: count }, async (_, offset) => {
       const index = offset + 1;
@@ -220,38 +214,33 @@ async function loadFrameSet(count, candidateFactory, label) {
         console.warn(`${label} sprite ${index} missing. Checked:`, candidates);
       }
 
+      onFrame?.(offset, frame);
       return frame;
     })
   );
 
-  return frames.filter(Boolean);
+  return frames;
 }
 
 async function preloadSprites(renderer) {
-  const [f0, f1, f2] = await Promise.all([
-    loadFirstImage(assetCandidates("assets/sprites/owl_frame_0.png")),
-    loadFirstImage(assetCandidates("assets/sprites/owl_frame_1.png")),
-    loadFirstImage(assetCandidates("assets/sprites/owl_frame_2.png")),
+  // Keep original sprite indices even when a request stalls or fails.
+  // Fill ready artwork independently; the renderer uses collision-matched
+  // silhouettes for individual missing obstacles.
+  const clouds = Array(6).fill(null);
+  const buildings = Array(13).fill(null);
+  const refresh = () => renderer.setObstacleSprites({ clouds, buildings });
+  const hazards = Promise.all([
+    loadFrameSet(6, cloudFrameCandidates, "Cloud", (i, frame) => { clouds[i] = frame; refresh(); }),
+    loadFrameSet(13, buildingFrameCandidates, "Building", (i, frame) => { buildings[i] = frame; refresh(); }),
   ]);
-
-  renderer.setOwlFrames(f0, f1, f2);
-
-  const [g0, g1, g2, rewardSprite] = await Promise.all([
-    loadOptionalImage(glideOwlFrameCandidates(0)),
-    loadOptionalImage(glideOwlFrameCandidates(1)),
-    loadOptionalImage(glideOwlFrameCandidates(2)),
-    loadOptionalImage(rewardSpriteCandidates()),
-  ]);
-
-  renderer.setGlideOwlFrames(g0 || f0, g1 || f1, g2 || f2);
-  renderer.setRewardSprite(rewardSprite);
-
-  const [clouds, buildings] = await Promise.all([
-    loadFrameSet(6, cloudFrameCandidates, "Cloud"),
-    loadFrameSet(13, buildingFrameCandidates, "Building"),
-  ]);
-
-  renderer.setObstacleSprites({ clouds, buildings });
+  const owl = [null, null, null];
+  const flight = Promise.all(owl.map(async (_, i) => {
+    owl[i] = await loadOptionalImage(glideOwlFrameCandidates(i));
+    renderer.setOwlFrames(...owl);
+    renderer.setGlideOwlFrames(...owl);
+  }));
+  const reward = loadOptionalImage(rewardSpriteCandidates()).then(sprite => renderer.setRewardSprite(sprite));
+  await Promise.all([hazards, flight, reward]);
 }
 
 export function boot() {
@@ -307,7 +296,7 @@ export function boot() {
   window.addEventListener("resize", syncCanvasSize);
   window.addEventListener("orientationchange", syncCanvasSize);
 
-  const spritesReady = preloadSprites(renderer).catch((error) => {
+  void preloadSprites(renderer).catch((error) => {
     console.warn("Sprite preload failed:", error);
   });
 
@@ -499,9 +488,6 @@ hit: audioCandidates("hit.wav"),
 
   async function prime() {
     if (!foreground || needsResume) return;
-    window.removeEventListener("pointerdown", prime);
-    window.removeEventListener("keydown", prime);
-
     audio.setMix(settings.audio);
     await audio.prime();
     if (!foreground || needsResume) return;
@@ -515,8 +501,15 @@ hit: audioCandidates("hit.wav"),
     applyMusicState();
   }
 
-  window.addEventListener("pointerdown", prime);
-  window.addEventListener("keydown", prime);
+  function primeOnGesture(event) {
+    // Let the native Fly click own its gesture. Touch pointerup also works on
+    // browsers that do not grant media activation on touch pointerdown.
+    if (event.target?.closest?.("#startBtn") || audio.getContext()?.state === "running") return;
+    void prime().catch(error => console.warn("Audio activation deferred:", error));
+  }
+
+  window.addEventListener("pointerup", primeOnGesture, { passive: true });
+  window.addEventListener("keydown", primeOnGesture);
 
   function handleProgress(evt) {
     const res = applyProgressEvent(profile, evt);
@@ -601,13 +594,13 @@ hit: audioCandidates("hit.wav"),
     if (!foreground || needsResume || startingGame || state.mode === "intro" || state.mode === "playing" || state.mode === "countdown") return;
     const startEpoch = activityEpoch;
 
-    // Make the Start/Restart tap a fresh opportunity to unlock or resume sound.
-    // Do this before awaiting sprites so the request still has user activation.
-    const soundReady = prime();
+    // Claim the tap synchronously, with visible feedback. Asset decoding and
+    // WebAudio activation may be slow or never settle; neither gates the run.
     startingGame = true;
     const departure = state.mode === "menu" ? uiMenu.beginDeparture() : Promise.resolve();
     try {
-      await Promise.all([spritesReady, soundReady, departure]);
+      void prime().catch(error => console.warn("Audio activation deferred:", error));
+      await departure;
     } finally {
       startingGame = false;
     }
