@@ -1,7 +1,27 @@
 import { GAME, OBSTACLE, SPAWN } from "../core/constants.js";
 import { ObstaclePair } from "../engine/entities/obstaclePair.js";
 
-export const SKYLINE_DESIGN = Object.freeze({ minShiftFraction: 0.75, cloudTravel: 24 });
+export const SKYLINE_DESIGN = Object.freeze({ minShiftFraction: 0.75, cloudTravel: 24, clusterPairs: true });
+
+// Preserve the existing easy injections and tower/open-sky formations.
+function isEasySequence(n) {
+  const period = SPAWN.EASY_INJECTION_EVERY;
+  return n >= period && (n % period) < SPAWN.EASY_INJECTION_COUNT;
+}
+
+function towerHeightAt(n) {
+  const step = n - SPAWN.TOWER_FIRST_SPAWN;
+  return step >= 0 ? SPAWN.TOWER_HEIGHTS[step % SPAWN.TOWER_REPEAT_INTERVAL] ?? null : null;
+}
+
+export function clusterRole(n) {
+  const slot = (n - 1) % SPAWN.CLUSTER_EVERY;
+  if (slot !== 0 && slot !== 1) return null;
+  const leader = n - slot;
+  if ([leader, leader + 1].some(i => isEasySequence(i) || towerHeightAt(i) !== null) ||
+      [leader + 2, leader + 3, leader + 4].some(i => towerHeightAt(i) !== null)) return null;
+  return slot === 0 ? "leader" : "follower";
+}
 
 export class Spawner {
   constructor(rng, difficulty, design = SKYLINE_DESIGN) {
@@ -16,6 +36,7 @@ export class Spawner {
     this._spawnCount = 0;
     this._easyRemaining = 0;
     this._lastGapCenter = null;
+    this._clusterSpeed = null;
 
     for (let i = 0; i < 8; i++) {
       this.pool.push(new ObstaclePair());
@@ -30,6 +51,7 @@ export class Spawner {
     this._spawnCount = 0;
     this._easyRemaining = 0;
     this._lastGapCenter = null;
+    this._clusterSpeed = null;
   }
 
   update(dt) {
@@ -47,12 +69,21 @@ export class Spawner {
       }
     }
 
-    const interval = this.difficulty.spawnInterval;
-
+    let interval = this._nextInterval();
     while (this._spawnTimer >= interval) {
       this._spawnTimer -= interval;
       this.spawnOne();
+      interval = this._nextInterval();
     }
+  }
+
+  _nextInterval() {
+    const base = this.difficulty.spawnInterval;
+    if (!this.design.clusterPairs) return base;
+    const prev = this._spawnCount > 0 ? clusterRole(this._spawnCount) : null;
+    if (prev === "leader") return base * SPAWN.CLUSTER_CLOSE_FACTOR;
+    if (prev === "follower") return base * SPAWN.CLUSTER_RECOVERY_FACTOR;
+    return base;
   }
 
   spawnOne() {
@@ -67,14 +98,25 @@ export class Spawner {
 
     const inOpening = this._spawnCount <= (SPAWN.OPENING_OBSTACLES ?? 4);
 
-    const { gap, speed } = this._computeGapAndSpeed({ isEasy, inOpening });
+    const role = this.design.clusterPairs ? clusterRole(this._spawnCount) : null;
+    let { gap, speed } = this._computeGapAndSpeed({ isEasy, inOpening });
+    if (role === "leader") this._clusterSpeed = speed;
+    else if (role === "follower" && this._clusterSpeed !== null) speed = this._clusterSpeed;
+    else this._clusterSpeed = null;
 
     const centerBounds = this._computeCenterBounds(gap);
-    const center = this._pickGapCenter(centerBounds, { inOpening, isEasy });
-    const towerStep = this._spawnCount - SPAWN.TOWER_FIRST_SPAWN;
-    const towerHeight = towerStep >= 0
-      ? SPAWN.TOWER_HEIGHTS[towerStep % SPAWN.TOWER_REPEAT_INTERVAL] ?? null
-      : null;
+    const normalCenter = this._pickGapCenter(centerBounds, { inOpening, isEasy });
+    let center = normalCenter;
+    if (role) {
+      const { minCenter, maxCenter } = centerBounds;
+      const cap = inOpening ? SPAWN.OPENING_CENTER_SHIFT_PX : SPAWN.MAX_CENTER_SHIFT_PX;
+      const firstOfPair = this._spawnCount - Number(role === "follower");
+      const direction = Math.floor((firstOfPair - 1) / SPAWN.CLUSTER_EVERY) % 2 === 0 ? -1 : 1;
+      const from = this._lastGapCenter ?? (minCenter + maxCenter) / 2;
+      const shift = role === "leader" ? direction * Math.min(cap, 36) : -direction * cap;
+      center = clamp(from + shift, minCenter, maxCenter);
+    }
+    const towerHeight = towerHeightAt(this._spawnCount);
 
     const halfGap = gap * 0.5;
     const minTop = OBSTACLE.MIN_TOP;
@@ -91,12 +133,13 @@ export class Spawner {
       speed,
       towerHeight,
       sequenceId: this._spawnCount,
-      cloudMotion: towerHeight === null && !inOpening && !isEasy && this.design.cloudTravel > 0
+      cloudMotion: !role && towerHeight === null && !inOpening && !isEasy && this.design.cloudTravel > 0
         ? this._pickCloudMotion(center) : "still",
       cloudTravel: this.design.cloudTravel,
       ...variants,
     });
 
+    o.clusterRole = role;
     this._lastGapCenter = o.tower ? o.getGapCenterY() : center;
     this.active.push(o);
   }
