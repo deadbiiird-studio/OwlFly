@@ -708,31 +708,55 @@ input[type="range"] {
 #menu.twilightMenu .menuHero, #menu.twilightMenu .startRow { position: relative; z-index: 2; }
 #menu.twilightMenu .menuFlightTrack {
   --owl-size: clamp(46px, 11vmin, 78px);
-  position: absolute; top: 13%; left: 0; width: 100%; height: var(--owl-size);
+  position: absolute; top: 13%; left: 0; width: var(--owl-size); height: var(--owl-size);
   pointer-events: none; z-index: 1;
+  will-change: transform;
+  visibility: hidden;
+}
+#menu.twilightMenu .menuFlightTrack.flightReady {
+  visibility: visible;
   animation: menuOwlAcross 7s linear infinite;
 }
 .menuFlightOwl {
+  position: relative;
   width: var(--owl-size); height: var(--owl-size);
-  background: url("./assets/sprites/owl_frame_0.png") center / contain no-repeat;
+}
+.menuFlightFrame {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%; object-fit: contain;
+  opacity: 0;
+  pointer-events: none;
+}
+.menuFlightFrame.menuFlightStill { opacity: 1; }
+.menuFlightOwl.framesReady .menuFlightFrame {
   animation: menuOwlWings .45s steps(1,end) infinite;
 }
-@keyframes menuOwlAcross { from { transform: translateX(calc(-1 * var(--owl-size))); } to { transform: translateX(100%); } }
-@keyframes menuOwlReturn { from { transform: translateX(100%); } to { transform: translateX(calc(-1 * var(--owl-size))); } }
-@keyframes menuOwlWings {
-  0%,100% { background-image: url("./assets/sprites/owl_frame_0.png"); }
-  33% { background-image: url("./assets/sprites/owl_frame_1.png"); }
-  66% { background-image: url("./assets/sprites/owl_frame_2.png"); }
+.menuFlightOwl.framesReady .menuFlightFrame:nth-child(2) { animation-delay: -.30s; }
+.menuFlightOwl.framesReady .menuFlightFrame:nth-child(3) { animation-delay: -.15s; }
+/* Move only the owl-sized layer, entering and leaving fully offscreen. */
+@keyframes menuOwlAcross {
+  from { transform: translate3d(calc(0px - var(--owl-size) - 12px),0,0); }
+  to { transform: translate3d(calc(100vw + 12px),0,0); }
 }
-#menu.twilightMenu.menuDeparting .menuFlightTrack {
-  top: auto; bottom: max(10%, env(safe-area-inset-bottom));
-  animation: menuOwlReturn 1.1s linear both;
+@keyframes menuOwlReturn {
+  from { transform: translate3d(calc(100vw + 12px),0,0); }
+  to { transform: translate3d(calc(0px - var(--owl-size) - 12px),0,0); }
+}
+@keyframes menuOwlWings {
+  0%,100% { opacity: 1; }
+  33.333%,66.666% { opacity: 0; }
+}
+#menu.twilightMenu.menuDeparting .menuFlightTrack.flightReady {
+  top: auto; bottom: max(10%, env(safe-area-inset-bottom, 0px));
+  animation: menuOwlReturn 1.25s linear both;
 }
 #menu.menuDeparting .menuFlightOwl { transform: scaleX(-1); }
-#menu.menuFlightPaused .menuFlightTrack, #menu.menuFlightPaused .menuFlightOwl { animation-play-state: paused; }
+#menu.twilightMenu #startBtn[aria-busy="true"] { opacity: .7; cursor: progress; }
+#menu.menuFlightPaused .menuFlightTrack, #menu.menuFlightPaused .menuFlightFrame { animation-play-state: paused; }
 @media (prefers-reduced-motion: reduce) {
-  #menu.twilightMenu .menuFlightTrack { animation: none; transform: none; left: 12%; }
-  #menu.twilightMenu .menuFlightOwl { animation: none; }
+  #menu.twilightMenu .menuFlightTrack.flightReady { animation: none; transform: none; left: 12%; }
+  .menuFlightOwl.framesReady .menuFlightFrame { animation: none; opacity: 0; }
+  .menuFlightOwl.framesReady .menuFlightStill { opacity: 1; }
 }
 
 /* A clear, compact home affordance; the existing HUD action remains unchanged. */
