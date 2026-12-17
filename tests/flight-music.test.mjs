@@ -27,13 +27,17 @@ test("flight has a distinct arrangement with strong percussion and eighth-note b
   assert.equal(kicks.length, 0);
   assert.equal(noise.length, 4);
   assert.equal(notes.filter(n => n.type === "triangle").length, 4);
+  const menuMelody = notes.filter(n => n.type === "square").map(n => n.midi);
   notes = []; noise = []; kicks = [];
   music.setArrangement("flight");
   for (let s=0; s<8; s++) music._scheduleStep(s, s);
   assert.equal(kicks.length, 4);
-  assert.equal(noise.length, 10);
+  assert.equal(noise.length, 11);
   assert.equal(notes.filter(n => n.type === "triangle").length, 8);
-  assert.ok(notes.some(n => n.type === "sawtooth"));
+  const flightMelody = notes.filter(n => n.type === "sawtooth").map(n => n.midi);
+  assert.ok(flightMelody.length > 0);
+  assert.notDeepEqual(flightMelody.map(n => n % 12), menuMelody.map(n => n % 12));
+  assert.ok(notes.some(n => n.type === "sine"));
 });
 
 test("switching arrangements cancels pending voices without restarting on interval updates", () => {
