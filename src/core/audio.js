@@ -218,7 +218,7 @@ export class AudioBank {
       osc.start();
       osc.stop(this._ctx.currentTime + 0.01);
 
-      if (this._ctx.state === "suspended") {
+      if (this._ctx.state === "suspended" || this._ctx.state === "interrupted") {
         await this._ctx.resume().catch(() => {});
       }
 
