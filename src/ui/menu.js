@@ -71,7 +71,11 @@ export class MenuUI {
     this.el.innerHTML = `
       <div class="panel menuPanel minimalMenu">
         ${!optionsOnly ? `
-          <div class="menuFlightTrack" aria-hidden="true"><div class="menuFlightOwl"></div></div>
+          <div class="menuFlightTrack" aria-hidden="true"><div class="menuFlightOwl">
+            <img class="menuFlightFrame menuFlightStill" src="./assets/sprites/owl_frame_0.png" alt="" decoding="async" draggable="false" />
+            <img class="menuFlightFrame" src="./assets/sprites/owl_frame_1.png" alt="" decoding="async" draggable="false" />
+            <img class="menuFlightFrame" src="./assets/sprites/owl_frame_2.png" alt="" decoding="async" draggable="false" />
+          </div></div>
           <div class="menuHero"><h1 class="title"><img class="twilightWordmark" src="./assets/brand/twilight-wordmark.svg" alt="OwlFly" width="720" height="355" /></h1></div>
           <div class="row startRow wideRow">
             <button type="button" class="primary big wideBtn" id="startBtn">Fly <span aria-hidden="true">▶</span></button>
@@ -167,6 +171,7 @@ export class MenuUI {
       </div>
     `;
 
+    this.prepareFlightFrames();
     const startBtn = this.el.querySelector("#startBtn");
     startBtn?.addEventListener("click", onStart);
 
@@ -229,18 +234,61 @@ export class MenuUI {
     this.setAudio(a);
   }
 
+  // Keep a single decoded image visible until all three frames are ready.
+  // Swapping CSS background-image URLs during animation can show an empty frame.
+  prepareFlightFrames() {
+    const owl = this.el.querySelector(".menuFlightOwl");
+    if (!owl) return;
+    const frames = [...owl.querySelectorAll(".menuFlightFrame")];
+    let still = null;
+    const ready = frames.map(img => new Promise(resolve => {
+      const done = async () => {
+        if (!img.naturalWidth) { resolve(false); return; }
+        try { await img.decode?.(); } catch {}
+        if (owl.isConnected && !still) {
+          still = img;
+          owl.closest(".menuFlightTrack")?.classList.add("flightReady");
+          for (const frame of frames) frame.classList.toggle("menuFlightStill", frame === img);
+        }
+        resolve(true);
+      };
+      if (img.complete) void done();
+      else {
+        img.addEventListener("load", done, { once: true });
+        img.addEventListener("error", () => resolve(false), { once: true });
+      }
+    }));
+    void Promise.all(ready).then(results => {
+      if (owl.isConnected && results.length === 3 && results.every(Boolean)) owl.classList.add("framesReady");
+    });
+  }
+
   // Decorative flight only: the real game still owns movement and collision.
   beginDeparture() {
-    const track = this.el.querySelector(".menuFlightTrack");
-    if (!track || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return Promise.resolve();
     if (this._departure) return this._departure.promise;
+    const track = this.el.querySelector(".menuFlightTrack");
     const button = this.el.querySelector("#startBtn");
+    if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
     this.el.classList.add("menuDeparting");
-    if (button) button.disabled = true;
-    let finish;
-    const promise = new Promise(resolve => { finish = resolve; });
-    const timer = setTimeout(finish, 1100);
-    this._departure = { promise, finish, timer, button };
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    let resolve;
+    const promise = new Promise(done => { resolve = done; });
+    let timer = 0;
+    const finish = () => {
+      clearTimeout(timer);
+      track?.removeEventListener("animationend", onEnd);
+      resolve();
+    };
+    const onEnd = event => {
+      if (event.target === track && event.animationName === "menuOwlReturn") finish();
+    };
+    this._departure = { promise, finish, button };
+    if (!track || !track.classList.contains("flightReady") || reduced) finish();
+    else {
+      track.addEventListener("animationend", onEnd);
+      // A missing/stalled animation event must not require a second tap.
+      timer = setTimeout(finish, 1400);
+    }
     return promise;
   }
 
@@ -249,8 +297,10 @@ export class MenuUI {
     this._departure = null;
     this.el.classList.remove("menuDeparting");
     if (departure) {
-      clearTimeout(departure.timer);
-      if (departure.button) departure.button.disabled = false;
+      if (departure.button) {
+        departure.button.disabled = false;
+        departure.button.removeAttribute("aria-busy");
+      }
       departure.finish();
     }
   }
