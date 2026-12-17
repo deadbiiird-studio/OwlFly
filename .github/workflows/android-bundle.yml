@@ -13,6 +13,11 @@ on:
       - "tooling/**"
       - "tests/**"
   workflow_dispatch:
+    inputs:
+      highest_play_version_code:
+        description: "Highest version code already used in Google Play (all tracks and app bundle explorer)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -64,7 +69,8 @@ jobs:
         run: |
           set -euo pipefail
           grep -Eq 'applicationId[[:space:]]+"com.owlfly.game"' android/app/build.gradle
-          grep -Eq 'versionCode[[:space:]]+5([[:space:]]|$)' android/app/build.gradle
+          grep -Eq 'versionCode[[:space:]]+6([[:space:]]|$)' android/app/build.gradle
+          grep -Eq 'versionName[[:space:]]+"1\.0\.5"' android/app/build.gradle
           grep -Eq 'targetSdkVersion[[:space:]]+36([[:space:]]|$)' android/app/build.gradle
           grep -Eq 'minSdkVersion[[:space:]]+24([[:space:]]|$)' android/app/build.gradle
           grep -Eq 'minSdkVersion[[:space:]]*=[[:space:]]*24([[:space:]]|$)' android/variables.gradle
@@ -80,7 +86,7 @@ jobs:
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/36.1.0/aapt" dump badging "$APK" > "$RUNNER_TEMP/owlfly-apk-badging.txt"
-          grep -Eq "package: name='com.owlfly.game' versionCode='5' versionName='1.0.4'" "$RUNNER_TEMP/owlfly-apk-badging.txt"
+          grep -Eq "package: name='com.owlfly.game' versionCode='6' versionName='1.0.5'" "$RUNNER_TEMP/owlfly-apk-badging.txt"
           grep -Fxq "sdkVersion:'24'" "$RUNNER_TEMP/owlfly-apk-badging.txt"
           grep -Fxq "targetSdkVersion:'36'" "$RUNNER_TEMP/owlfly-apk-badging.txt"
 
@@ -91,6 +97,18 @@ jobs:
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 3
+
+      - name: Require confirmed unused Play version code (manual build only)
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
+        shell: bash
+        env:
+          HIGHEST_PLAY_CODE: ${{ inputs.highest_play_version_code }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$HIGHEST_PLAY_CODE" =~ ^[0-9]{1,9}$ ]] || (( 10#$HIGHEST_PLAY_CODE >= 6 )); then
+            echo "::error::Confirm the highest used Play version code. Candidate code 6 must be strictly higher; otherwise increment source and checks before signing."
+            exit 1
+          fi
 
       # Signing requires a manual dispatch from main; PRs never receive these secrets.
       - name: Decode existing Play upload keystore (manual build only)
@@ -127,19 +145,43 @@ jobs:
       - name: Verify signed AAB (manual build only)
         if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
         shell: bash
+        env:
+          STORE_PASS: ${{ secrets.UPLOAD_STORE_PASSWORD }}
+          ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
         run: |
           set -euo pipefail
+          export LC_ALL=C
           AAB="android/app/build/outputs/bundle/release/app-release.aab"
+          EVIDENCE="$RUNNER_TEMP/owlfly-release-evidence"
+          mkdir -p "$EVIDENCE"
           test -s "$AAB"
-          jarsigner -verify "$AAB"
-          sha256sum "$AAB"
+          jarsigner -J-Duser.language=en -verify "$AAB" | tee "$EVIDENCE/signature-verification.txt"
+          grep -Fxq 'jar verified.' "$EVIDENCE/signature-verification.txt"
+          actual="$(keytool -printcert -rfc -jarfile "$AAB" | openssl x509 -noout -fingerprint -sha256)"
+          expected="$(keytool -exportcert -rfc -keystore "$RUNNER_TEMP/owlfly-upload.jks" -storepass:env STORE_PASS -alias "$ALIAS" | openssl x509 -noout -fingerprint -sha256)"
+          test "$actual" = "$expected"
+          printf '%s\n' "$actual" > "$EVIDENCE/upload-certificate-sha256.txt"
+          sha256sum "$AAB" | tee "$EVIDENCE/aab-sha256.txt"
+          printf '%s\n' "$GITHUB_SHA" > "$EVIDENCE/source-commit.txt"
+          cp "$RUNNER_TEMP/owlfly-apk-badging.txt" "$EVIDENCE/debug-apk-badging.txt"
+          python3 - "$AAB" <<'PY'
+          import sys, zipfile, pathlib
+          with zipfile.ZipFile(sys.argv[1]) as bundle:
+              assert bundle.testzip() is None
+              assert bundle.getinfo("base/manifest/AndroidManifest.xml").file_size > 0
+              for name in ("game.js", "style.css", "index.html"):
+                  assert bundle.read("base/assets/public/" + name) == pathlib.Path("web", name).read_bytes(), name
+          PY
+          echo 'Signed AAB certificate matches configured upload key; bundled game assets match source.'
 
       - name: Downloadable signed AAB (manual build only)
         if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
         uses: actions/upload-artifact@v4
         with:
-          name: owlfly-closed-alpha-signed-aab-${{ github.run_id }}
-          path: android/app/build/outputs/bundle/release/app-release.aab
+          name: owlfly-1.0.5-rc-signed-aab-${{ github.run_id }}
+          path: |
+            android/app/build/outputs/bundle/release/app-release.aab
+            ${{ runner.temp }}/owlfly-release-evidence/
           if-no-files-found: error
           retention-days: 3
 

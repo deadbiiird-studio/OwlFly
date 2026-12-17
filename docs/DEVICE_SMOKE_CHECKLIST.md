@@ -1,7 +1,7 @@
-# OwlFly — Closed Alpha v3 Physical-Device Smoke Test
+# OwlFly — Production Candidate Physical-Device Smoke Test
 
 **Authority:** Human tester on an installed Android build. This is a test procedure, not proof of passing.  
-**Release baseline:** `com.owlfly.game`, versionCode **3**, versionName **1.0.2**, minimum API **24**, target API **36** (source on main at `6da055c8`).  
+**Proposed candidate:** `com.owlfly.game`, versionCode **6**, versionName **1.0.5**, minimum API **24**, target API **36**. Code 6 is conditional on confirmed Play version history. Record the actual installed build; debug APKs are not Play-signed release evidence.  
 **Build identity:** Record actual installed Play versionCode, delivery track, device, and test date before completing this checklist. Do not assume the source version is already installed.
 
 ## Evidence header
@@ -19,8 +19,9 @@
 
 - [ ] Install the expected version from the authorized Play closed-testing link; do not infer participation from an invitation alone.
 - [ ] Launch with no blank screen, missing assets, or inaccessible primary controls.
-- [ ] On narrow and short portrait screens, confirm menu/buttons and game-over panel remain reachable. Mobile menu-centering PR #21 is **not merged**; record real measurements/issues instead of assuming it is fixed.
-- [ ] Verify mute, Music On/Off, Motion: Low/Full, and sky-theme controls. Low motion can change how wing animation appears; compare Full motion before reporting missing frames.
+- [ ] On narrow and short portrait screens, confirm menu/buttons and game-over panel remain reachable. Record real measurements/issues instead of assuming browser verification covers the phone.
+- [ ] Verify the short silent three-facet marker, stationary skyline, left-to-right idle owl, lower right-to-left Fly departure and unchanged wordmark/button.
+- [ ] Verify mute, music and sky-theme controls in Options; verify OS reduced motion disables decorative flight.
 - [ ] Check back-to-menu and pause/resume flows without duplicate overlays.
 
 ## Phase B — Every start and restart (mandatory)
@@ -44,6 +45,7 @@
 - [ ] Verify ordinary obstacle pairs and taller rooftop/open-sky stretches render with readable silhouettes.
 - [ ] Rooftop variation should be present in the latest **source**, but confirm its presence in the **installed bundle** rather than assuming it was delivered.
 - [ ] Check collisions against visible building edges and clouds, including when objects leave and reenter the screen.
+- [ ] Confirm the translucent cloud-tail wake curls after the trailing edge passes, never produces a collision by itself, and is disabled by reduced motion.
 - [ ] **Collision is authoritative:** a normal collision ends the run. No legacy Fracture/glide/reentry reward sequence or hidden invulnerability is an expected success condition.
 - [ ] Passing obstacles increases score once each; one crash produces one game-over event and one completed run record.
 - [ ] Restart resets current score without erasing stored best-score progress.
