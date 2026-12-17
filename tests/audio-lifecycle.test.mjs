@@ -121,7 +121,7 @@ test("intro is automatic, with no skip control in source or production bundle", 
   for (const file of ["../src/app/boot.js", "../web/game.js"]) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.doesNotMatch(source, /brandSkip|Skip intro|bindOverlayButton\(intro\.querySelector/);
-    assert.match(source, /setTimeout\(finishIntro, reduced \? 350 : 800\)/);
+    assert.match(source, /setTimeout\(finishIntro, reduced \? 1200 : 4400\)/);
     assert.doesNotMatch(source, /introSound\.play\(/);
     assert.match(source, /bindOverlayButton\(resumePanel\.querySelector/);
   }

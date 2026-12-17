@@ -76,7 +76,7 @@ test("iOS visual gate checks current Fly control and bundled Twilight assets", (
 });
 
 
-test("Minimal silent mark and decorative menu flight preserve countdown handoff", () => {
+test("Sequential splash and decorative menu flight preserve countdown handoff", () => {
   const menu = read("src/ui/menu.js");
   const boot = read("src/app/boot.js");
   const style = read("web/style.css");
@@ -86,8 +86,11 @@ test("Minimal silent mark and decorative menu flight preserve countdown handoff"
   assert.match(menu, /setTimeout\(finish, 1100\)/);
   assert.match(boot, /Promise\.all\(\[spritesReady, soundReady, departure\]\)/);
   assert.match(boot, /uiMenu\.setFlightActive\(active\)/);
-  assert.match(boot, /setTimeout\(finishIntro, reduced \? 350 : 800\)/);
+  assert.match(boot, /setTimeout\(finishIntro, reduced \? 1200 : 4400\)/);
   assert.doesNotMatch(boot, /introSound\.play|brandName/);
+  assert.deepEqual([...boot.matchAll(/--word-index:\d">(\w+)<\/span>/g)].map(m => m[1]), ["From", "A", "Birds", "Eye", "View"]);
+  assert.match(style, /brandWordSweep 740ms linear both/);
+  assert.match(style, /animation-delay: calc\(550ms \+ var\(--word-index\) \* 740ms\)/);
   assert.match(style, /menuOwlAcross 7s linear infinite/);
   assert.match(style, /menuOwlReturn 1\.1s linear both/);
   assert.match(style, /scaleX\(-1\)/);

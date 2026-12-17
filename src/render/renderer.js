@@ -486,18 +486,44 @@ function drawModeBanner(ctx, text, accent, y) {
   ctx.restore();
 }
 
+// Measured from the three 160 × 160 owl frames: the midpoint between the
+// eyes is the stable visual anchor. The wing poses have different head sizes.
+const OWL_FRAME_REGISTRATION = [
+  { x: 0.725, y: 0.450, scale: 0.85 },
+  { x: 0.797, y: 0.531, scale: 1.30 },
+  { x: 0.705, y: 0.531, scale: 1.00 },
+];
+
+export function owlFramePlacement(index, baseWidth, aspect = 1) {
+  const anchor = OWL_FRAME_REGISTRATION[index] || OWL_FRAME_REGISTRATION[2];
+  const w = baseWidth * anchor.scale;
+  const h = w * aspect;
+  return {
+    x: baseWidth * 0.20 - w * anchor.x,
+    y: -h * anchor.y,
+    w,
+    h,
+  };
+}
+
 function drawOwl(ctx, owl, frames, t, reducedMotion, theme, playPhase, mode) {
   if (!owl) return;
 
   const impacted = mode === "crash";
   const frame = impacted ? frames[0] : pickOwlFrame(frames, owl, t, reducedMotion, mode);
   const x = owl.x;
-  const y = owl.y + (OWL.RENDER_Y_OFFSET || 0);
+  const flightBob = mode === "countdown" && !reducedMotion
+    ? Math.sin((owl.animT || 0) * Math.PI * 2) * 2.5 : 0;
+  const rawY = owl.y + (OWL.RENDER_Y_OFFSET || 0) + flightBob;
+  // Keep the stunned artwork in view even when the hitbox reaches a screen edge.
+  // Do not move the real owl or alter the collision position.
+  const y = impacted ? Math.max(36, Math.min(GAME.BASE_HEIGHT - 36, rawY)) : rawY;
   const rot = typeof owl.rot === "number" ? owl.rot : 0;
 
   ctx.save();
   ctx.translate(x, y);
-  ctx.rotate(impacted ? rot - 0.28 : rot);
+  ctx.rotate(impacted ? Math.max(-0.45, Math.min(0.45, rot - 0.28)) : rot);
+  if (impacted) ctx.scale(1.04, 0.94);
 
   if (isImgReady(frame)) {
     const aspect = frame.naturalHeight / Math.max(1, frame.naturalWidth);
@@ -520,18 +546,17 @@ function drawOwl(ctx, owl, frames, t, reducedMotion, theme, playPhase, mode) {
     ctx.fill();
 
     ctx.globalAlpha = 1;
-    // Approximate per-frame head registration; artwork and hitbox stay unchanged.
-    const anchors = [[0.65, 0.49], [0.75, 0.56], [0.67, 0.55]];
-    const [ax, ay] = anchors[frames.indexOf(frame)] || anchors[1];
-    const dx = (0.69 - ax) * w;
-    const dy = (0.53 - ay) * h;
-    ctx.drawImage(frame, -w / 2 + dx, -h / 2 + dy, w, h);
+    const placement = owlFramePlacement(frames.indexOf(frame), w, aspect);
+    ctx.drawImage(frame, placement.x, placement.y, placement.w, placement.h);
   } else {
     drawFallbackOwl(ctx, theme, playPhase);
   }
 
-  // A static, non-flashing stunned pose using the original owl artwork.
+  ctx.restore();
+  // The three stars are stationary, upright and readable on a ground impact.
   if (impacted) {
+    ctx.save();
+    ctx.translate(x, y);
     ctx.fillStyle = "#ffe3a0";
     for (const [sx, sy, r] of [[-19, -26, 5], [8, -35, 6], [28, -23, 4]]) {
       ctx.beginPath();
@@ -546,8 +571,8 @@ function drawOwl(ctx, owl, frames, t, reducedMotion, theme, playPhase, mode) {
       ctx.closePath();
       ctx.fill();
     }
+    ctx.restore();
   }
-  ctx.restore();
 }
 
 function drawSky(ctx, t, theme) {
