@@ -39,6 +39,7 @@ export class MusicLoop {
     this._duck = { amount: 0, until: 0 };
 
     this._pattern = buildPattern();
+    this._flightPattern = buildFlightPattern();
   }
 
   attach({ ctx, destination } = {}) {
@@ -198,7 +199,7 @@ export class MusicLoop {
   }
 
   _scheduleStep(step, t) {
-    const pat = this._pattern;
+    const pat = this._arrangement === "flight" ? this._flightPattern : this._pattern;
     const entry = pat.events.get(step);
     if (!entry) return;
 
@@ -207,25 +208,37 @@ export class MusicLoop {
 
     if (this._arrangement === "flight") {
       const unit = this._secPerStep();
-      const onBeat = step % 2 === 0;
-      const downbeat = step % 4 === 0;
-      const bass = pat.events.get(step - step % 2).bass;
-      const midi = this._rootMidi + (scale[wrap(bass ?? 0, 0, 6)] || 0) - 24;
-      // Same harmony as the menu, but a driving eighth-note bass ostinato.
-      this._note({ midi: midi + (step % 8 === 7 ? 12 : 0), t,
-        dur: unit * (onBeat ? 0.83 : 0.57), type: "triangle", vol: onBeat ? 0.24 : 0.15 });
-      if (downbeat) this._kick(t, 0.32);
-      else if (onBeat) {
-        this._kick(t, 0.19);
-        this._noise({ t, dur: 0.11, vol: 0.24, highpass: 850 });
+      const pulse = step % 8;
+      const onBeat = pulse % 2 === 0;
+      const noteFor = (degree, octave) =>
+        this._rootMidi + scale[degree % 7] + 12 * (octave + Math.floor(degree / 7));
+
+      // A new action theme: same key as the menu, but a new harmonic route,
+      // rising melodic contour, suspenseful rests, and a syncopated bass.
+      this._note({ midi: noteFor(entry.bass, -1), t,
+        dur: unit * (onBeat ? 0.82 : 0.58), type: "triangle",
+        vol: onBeat ? 0.23 : 0.15 });
+      // The third eighth after a downbeat accents the early member of a
+      // close obstacle pair (~0.9 s at 100 BPM); the long phrase can breathe.
+      if ([0, 3, 4, 6].includes(pulse)) this._kick(t, pulse === 0 || pulse === 3 ? 0.32 : 0.20);
+      if (pulse === 2 || pulse === 6) {
+        this._noise({ t, dur: 0.105, vol: 0.21, highpass: 850 });
       }
-      this._noise({ t, dur: onBeat ? 0.033 : 0.055, vol: onBeat ? 0.075 : 0.13, highpass: 2700 });
-      // Carry the existing melody into flight without competing with the flap cue.
-      if (entry.mel !== null) {
-        const note = this._rootMidi + (scale[wrap(entry.mel.degree, 0, 6)] || 0) +
-          12 * Math.max(1, (entry.mel.oct || 1) - 1);
-        this._note({ midi: note, t, dur: Math.min(unit * entry.mel.len * 0.86, unit * 1.5),
-          type: "sawtooth", vol: 0.085 });
+      this._noise({ t, dur: onBeat ? 0.03 : 0.055, vol: onBeat ? 0.07 : 0.12, highpass: 2700 });
+      // End-of-bar pickup, small enough to leave room for flap and score cues.
+      if (pulse === 7) this._noise({ t: t + unit * 0.5, dur: 0.025, vol: 0.075, highpass: 3400 });
+
+      if (entry.chord !== null) {
+        for (const degree of [entry.chord, entry.chord + 2, entry.chord + 4]) {
+          this._note({ midi: noteFor(degree, 0), t, dur: unit * 3.7, type: "sine", vol: 0.060 });
+        }
+      }
+      if (entry.lead !== null) {
+        this._note({ midi: noteFor(entry.lead.degree, 1), t, dur: unit * entry.lead.len * 0.91,
+          type: "sawtooth", vol: 0.095 });
+        // A quiet octave glint highlights the soaring notes without adding a second tune.
+        if (entry.lead.len >= 2) this._note({ midi: noteFor(entry.lead.degree, 2),
+          t, dur: unit * entry.lead.len * 0.65, type: "sine", vol: 0.035 });
       }
       return;
     }
@@ -388,6 +401,40 @@ function buildPattern() {
   placeMelody(events, 0, mel);
   placeMelody(events, 32, mel);
 
+  return { steps, events };
+}
+
+// Original 8-bar flight composition. A minor-mode example: A-C-E,
+// D-F-A, F-A-C, G-B-D. The opening tune remains untouched.
+function buildFlightPattern() {
+  const steps = 64;
+  const events = new Map();
+  const roots = [0, 3, 5, 6, 0, 3, 5, 6];
+  // Each bar: [eighth-note position, scale degree (octaves allowed), duration].
+  // A rising call, answer, suspended high point, then a return to the downbeat.
+  const leads = [
+    [[0,4,2], [3,7,1], [4,6,2], [7,4,1]],
+    [[0,5,2], [2,7,1], [3,8,2], [6,5,2]],
+    [[0,9,3], [3,7,1], [5,5,2]],
+    [[0,8,2], [2,6,2], [5,4,2], [7,6,1]],
+    [[0,7,2], [3,9,1], [4,11,2], [7,9,1]],
+    [[0,8,2], [2,7,1], [3,5,2], [6,7,2]],
+    [[0,9,3], [4,8,2], [6,7,1], [7,5,1]],
+    [[0,6,2], [3,4,2], [6,1,1], [7,4,1]],
+  ];
+  for (let step = 0; step < steps; step++) {
+    const bar = Math.floor(step / 8);
+    const pulse = step % 8;
+    const root = roots[bar];
+    const phrase = leads[bar].find(([at]) => at === pulse);
+    // Octave skips and fifths make the bass a separate rhythmic hook.
+    const bass = root + [0,0,4,0,0,7,4,2][pulse];
+    events.set(step, {
+      bass,
+      chord: pulse === 0 || pulse === 4 ? root : null,
+      lead: phrase ? { degree: phrase[1], len: phrase[2] } : null,
+    });
+  }
   return { steps, events };
 }
 
