@@ -2,7 +2,15 @@
 // Lightweight procedural background music (WebAudio).
 // - Original, simple, upbeat loop (no copyrighted melody)
 // - Starts only after user gesture (call start after AudioContext is primed)
-// - Theme-aware key/tempo
+// - Theme-aware key/tempo; a separate rhythm for active flight
+
+import { SPAWN } from "./constants.js";
+
+// Two beats per obstacle spawn; eighth-note pulses are twice as fast again.
+export function flightTempo(interval = SPAWN.BASE_INTERVAL) {
+  const seconds = Number.isFinite(interval) ? interval : SPAWN.BASE_INTERVAL;
+  return 120 / Math.max(SPAWN.MIN_INTERVAL, Math.min(SPAWN.BASE_INTERVAL, seconds));
+}
 
 export class MusicLoop {
   constructor({ ctx, destination, volume = 0.25, enabled = true } = {}) {
@@ -20,6 +28,8 @@ export class MusicLoop {
     this._voices = new Set();
 
     this._tempo = 104;
+    this._arrangement = "menu";
+    this._flightTempo = flightTempo();
     this._mode = "minor";
     this._rootMidi = 57; // A3
 
@@ -105,6 +115,18 @@ export class MusicLoop {
     this._setFilter(2800);
   }
 
+  setArrangement(arrangement) {
+    const next = arrangement === "flight" ? "flight" : "menu";
+    if (next === this._arrangement) return;
+    // Cancel scheduled voices, then begin the new arrangement on its downbeat.
+    this.stop();
+    this._arrangement = next;
+  }
+
+  setFlightInterval(interval) {
+    this._flightTempo = flightTempo(interval);
+  }
+
   start({ themeId } = {}) {
     if (!this._enabled) return;
     if (!this._ctx || !this._dest || this._ctx.state !== "running") return;
@@ -183,6 +205,31 @@ export class MusicLoop {
     // Resolve scale degrees to midi notes in current key/mode.
     const scale = this._mode === "major" ? MAJOR : MINOR;
 
+    if (this._arrangement === "flight") {
+      const unit = this._secPerStep();
+      const onBeat = step % 2 === 0;
+      const downbeat = step % 4 === 0;
+      const bass = pat.events.get(step - step % 2).bass;
+      const midi = this._rootMidi + (scale[wrap(bass ?? 0, 0, 6)] || 0) - 24;
+      // Same harmony as the menu, but a driving eighth-note bass ostinato.
+      this._note({ midi: midi + (step % 8 === 7 ? 12 : 0), t,
+        dur: unit * (onBeat ? 0.83 : 0.57), type: "triangle", vol: onBeat ? 0.24 : 0.15 });
+      if (downbeat) this._kick(t, 0.32);
+      else if (onBeat) {
+        this._kick(t, 0.19);
+        this._noise({ t, dur: 0.11, vol: 0.24, highpass: 850 });
+      }
+      this._noise({ t, dur: onBeat ? 0.033 : 0.055, vol: onBeat ? 0.075 : 0.13, highpass: 2700 });
+      // Carry the existing melody into flight without competing with the flap cue.
+      if (entry.mel !== null) {
+        const note = this._rootMidi + (scale[wrap(entry.mel.degree, 0, 6)] || 0) +
+          12 * Math.max(1, (entry.mel.oct || 1) - 1);
+        this._note({ midi: note, t, dur: Math.min(unit * entry.mel.len * 0.86, unit * 1.5),
+          type: "sawtooth", vol: 0.085 });
+      }
+      return;
+    }
+
     // Bass (short pluck)
     if (entry.bass !== null) {
       const midi = this._rootMidi + (scale[wrap(entry.bass, 0, 6)] || 0) - 12;
@@ -227,7 +274,24 @@ export class MusicLoop {
     osc.stop(t + dur + 0.03);
   }
 
-  _noise({ t, dur, vol }) {
+  _kick(t, vol) {
+    if (!this._ctx || !this._gain) return;
+    const osc = this._ctx.createOscillator();
+    const g = this._ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(155, t);
+    osc.frequency.exponentialRampToValueAtTime(47, t + 0.12);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    osc.connect(g);
+    g.connect(this._gain);
+    this._trackVoice(osc);
+    osc.start(t);
+    osc.stop(t + 0.17);
+  }
+
+  _noise({ t, dur, vol, highpass = 1800 }) {
     if (!this._ctx || !this._gain) return;
 
     const len = Math.max(1, Math.floor(this._ctx.sampleRate * dur));
@@ -240,7 +304,7 @@ export class MusicLoop {
 
     const f = this._ctx.createBiquadFilter();
     f.type = "highpass";
-    f.frequency.value = 1800;
+    f.frequency.value = highpass;
 
     const g = this._ctx.createGain();
     const a = clamp01(vol);
@@ -259,13 +323,14 @@ export class MusicLoop {
 
   _secPerStep() {
     // pattern is 8th-note grid
-    const beat = 60 / Math.max(40, this._tempo);
+    const tempo = this._arrangement === "flight" ? this._flightTempo : this._tempo;
+    const beat = 60 / Math.max(40, tempo);
     return beat / 2;
   }
 
   _setFilter(freq) {
     if (this._filter) {
-      this._filter.frequency.value = Math.max(800, Math.min(8000, Number(freq) || 2800));
+      this._filter.frequency.value = Math.max(800, Math.min(8000, (Number(freq) || 2800) * (this._arrangement === "flight" ? 1.55 : 1)));
     }
   }
 

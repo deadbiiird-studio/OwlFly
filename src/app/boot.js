@@ -481,7 +481,8 @@ hit: audioCandidates("hit.wav"),
 
   function applyMusicState() {
     const enabled =
-      foreground && !needsResume && state.mode !== "intro" &&
+      foreground && !needsResume && !state.paused &&
+      (state.mode === "menu" || state.mode === "playing") &&
       !settings.muted &&
       settings.musicEnabled !== false &&
       (settings?.audio?.music ?? 0) > 0;
@@ -489,19 +490,21 @@ hit: audioCandidates("hit.wav"),
     music.setEnabled(enabled);
     if (!enabled) return;
 
+    music.setArrangement(state.mode === "playing" ? "flight" : "menu");
+    music.setFlightInterval(difficulty.spawnInterval);
     const modeMult = state.mode === "playing" ? 1.0 : 0.85;
     music.setVolume(clamp01((settings?.audio?.music ?? 0.25) * modeMult));
     music.start({ themeId: state.theme?.id });
   }
 
   async function prime() {
-    if (!foreground || needsResume || state.mode === "intro") return;
+    if (!foreground || needsResume) return;
     window.removeEventListener("pointerdown", prime);
     window.removeEventListener("keydown", prime);
 
     audio.setMix(settings.audio);
     await audio.prime();
-    if (!foreground || needsResume || state.mode === "intro") return;
+    if (!foreground || needsResume) return;
 
     const ctx = audio.getContext();
     const dest = audio.getMasterGain() || ctx?.destination;
@@ -891,6 +894,7 @@ hit: audioCandidates("hit.wav"),
 
     state.mode = "crash";
     state.paused = false;
+    applyMusicState();
     state.impactElapsed = 0;
     state.roundFade = 0;
     input.requireFreshPress();
@@ -907,6 +911,7 @@ hit: audioCandidates("hit.wav"),
     if (input.consumePause() && (state.mode === "playing" || state.mode === "countdown")) {
       state.paused = !state.paused;
       loop.setPaused(state.paused);
+      applyMusicState();
     }
 
     if (state.mode === "crash") {
@@ -937,6 +942,7 @@ hit: audioCandidates("hit.wav"),
         if (countdown.finished) {
           input.requireFreshPress();
           state.mode = "playing";
+          applyMusicState();
           state.goTimer = 0.45;
           state.invulnTimer = Math.max(state.invulnTimer, 0.35);
         }
@@ -962,6 +968,7 @@ hit: audioCandidates("hit.wav"),
 
     state.goTimer = Math.max(0, state.goTimer - dt);
     difficulty.update(dt);
+    music.setFlightInterval(difficulty.spawnInterval);
     owl.update(dt);
     updatePhase(dt);
 
