@@ -462,7 +462,7 @@ class AudioBank {
       osc.start();
       osc.stop(this._ctx.currentTime + 0.01);
 
-      if (this._ctx.state === "suspended") {
+      if (this._ctx.state === "suspended" || this._ctx.state === "interrupted") {
         await this._ctx.resume().catch(() => {});
       }
 
@@ -3316,8 +3316,8 @@ class Renderer {
 
   setObstacleSprites({ clouds = [], buildings = [] } = {}) {
     this.obstacleSprites = {
-      clouds: Array.isArray(clouds) ? clouds.filter(Boolean) : [],
-      buildings: Array.isArray(buildings) ? buildings.filter(Boolean) : [],
+      clouds: Array.isArray(clouds) ? clouds.slice() : [],
+      buildings: Array.isArray(buildings) ? buildings.slice() : [],
     };
   }
 
@@ -3563,14 +3563,7 @@ function drawTopCloudHazard(ctx, obstacle, bounds, frames, t, reducedMotion, the
       h: clusterH * 0.96,
     });
   } else {
-    drawFallbackCloudCluster(
-      ctx,
-      bounds.x + bounds.w * 0.5,
-      y + clusterH * 0.56,
-      baseW,
-      clusterH,
-      theme
-    );
+    drawFallbackHazardBands(ctx, obstacle.getRects().top.bands, "#8b9fbc");
   }
 
   ctx.save();
@@ -3588,7 +3581,7 @@ function drawBottomBuildingHazard(ctx, obstacle, bounds, frames, theme) {
   const groundAnchorY = GAME.BASE_HEIGHT - VISION_OBSTACLE_SCALE.buildingGroundInset;
   const towerBounds = obstacle.getTowerSpriteBounds?.();
   if (towerBounds) {
-    // The loader compacts partial frame sets, so their indexes may have shifted.
+    // Missing artwork must not substitute another variant with a different hitbox.
     const frame = frames.length === frameCount ? frames[variant.frameIndex] : null;
     if (isImgReady(frame)) {
       drawImageContainBottom(ctx, frame, towerBounds);
@@ -3632,7 +3625,7 @@ function drawBottomBuildingHazard(ctx, obstacle, bounds, frames, theme) {
   if (isImgReady(frame)) {
     drawImageContainBottom(ctx, frame, { x, y, w: spriteW, h: spriteH });
   } else {
-    drawFallbackBuilding(ctx, x + spriteW * 0.5, y, spriteW, spriteH, theme);
+    drawFallbackHazardBands(ctx, obstacle.getRects().bottom.bands, theme?.ground?.silhouette || "#261724");
   }
 
   drawBuildingGroundShadow(ctx, bounds, spriteW, theme);
@@ -4042,6 +4035,15 @@ function drawContainImage(ctx, img, bounds) {
   ctx.drawImage(img, dx, dy, dw, dh);
 }
 
+// For slow or failed sprite downloads, show the same occupied geometry that
+// collision tests use instead of a generic illustration with invisible edges.
+function drawFallbackHazardBands(ctx, bands, color) {
+  ctx.save();
+  ctx.fillStyle = color;
+  for (const band of bands) ctx.fillRect(band.x, band.y, band.w, band.h);
+  ctx.restore();
+}
+
 function drawFallbackCloudCluster(ctx, x, y, w, h, theme) {
   const g = ctx.createLinearGradient(x, y - h * 0.5, x, y + h * 0.7);
   g.addColorStop(0, theme?.clouds?.top || "rgba(255,255,255,0.28)");
@@ -4227,9 +4229,8 @@ function ensureVisualVariant(obstacle, frames, kind, preferredCount) {
 }
 
 function pickIndexedFrame(frames, index) {
-  if (!Array.isArray(frames) || !frames.length) return null;
-  const safeIndex = Math.max(0, Math.min(frames.length - 1, Number.isFinite(index) ? index : 0));
-  return frames[safeIndex] || frames[0] || null;
+  if (!Array.isArray(frames) || !Number.isInteger(index)) return null;
+  return frames[index] || null;
 }
 
 function pickFrame(frames, t, fps, reducedMotion) {
@@ -4371,7 +4372,11 @@ class MenuUI {
     this.el.innerHTML = `
       <div class="panel menuPanel minimalMenu">
         ${!optionsOnly ? `
-          <div class="menuFlightTrack" aria-hidden="true"><div class="menuFlightOwl"></div></div>
+          <div class="menuFlightTrack" aria-hidden="true"><div class="menuFlightOwl">
+            <img class="menuFlightFrame menuFlightStill" src="./assets/sprites/owl_frame_0.png" alt="" decoding="async" draggable="false" />
+            <img class="menuFlightFrame" src="./assets/sprites/owl_frame_1.png" alt="" decoding="async" draggable="false" />
+            <img class="menuFlightFrame" src="./assets/sprites/owl_frame_2.png" alt="" decoding="async" draggable="false" />
+          </div></div>
           <div class="menuHero"><h1 class="title"><img class="twilightWordmark" src="./assets/brand/twilight-wordmark.svg" alt="OwlFly" width="720" height="355" /></h1></div>
           <div class="row startRow wideRow">
             <button type="button" class="primary big wideBtn" id="startBtn">Fly <span aria-hidden="true">▶</span></button>
@@ -4467,6 +4472,7 @@ class MenuUI {
       </div>
     `;
 
+    this.prepareFlightFrames();
     const startBtn = this.el.querySelector("#startBtn");
     startBtn?.addEventListener("click", onStart);
 
@@ -4529,18 +4535,61 @@ class MenuUI {
     this.setAudio(a);
   }
 
+  // Keep a single decoded image visible until all three frames are ready.
+  // Swapping CSS background-image URLs during animation can show an empty frame.
+  prepareFlightFrames() {
+    const owl = this.el.querySelector(".menuFlightOwl");
+    if (!owl) return;
+    const frames = [...owl.querySelectorAll(".menuFlightFrame")];
+    let still = null;
+    const ready = frames.map(img => new Promise(resolve => {
+      const done = async () => {
+        if (!img.naturalWidth) { resolve(false); return; }
+        try { await img.decode?.(); } catch {}
+        if (owl.isConnected && !still) {
+          still = img;
+          owl.closest(".menuFlightTrack")?.classList.add("flightReady");
+          for (const frame of frames) frame.classList.toggle("menuFlightStill", frame === img);
+        }
+        resolve(true);
+      };
+      if (img.complete) void done();
+      else {
+        img.addEventListener("load", done, { once: true });
+        img.addEventListener("error", () => resolve(false), { once: true });
+      }
+    }));
+    void Promise.all(ready).then(results => {
+      if (owl.isConnected && results.length === 3 && results.every(Boolean)) owl.classList.add("framesReady");
+    });
+  }
+
   // Decorative flight only: the real game still owns movement and collision.
   beginDeparture() {
-    const track = this.el.querySelector(".menuFlightTrack");
-    if (!track || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return Promise.resolve();
     if (this._departure) return this._departure.promise;
+    const track = this.el.querySelector(".menuFlightTrack");
     const button = this.el.querySelector("#startBtn");
+    if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
     this.el.classList.add("menuDeparting");
-    if (button) button.disabled = true;
-    let finish;
-    const promise = new Promise(resolve => { finish = resolve; });
-    const timer = setTimeout(finish, 1100);
-    this._departure = { promise, finish, timer, button };
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    let resolve;
+    const promise = new Promise(done => { resolve = done; });
+    let timer = 0;
+    const finish = () => {
+      clearTimeout(timer);
+      track?.removeEventListener("animationend", onEnd);
+      resolve();
+    };
+    const onEnd = event => {
+      if (event.target === track && event.animationName === "menuOwlReturn") finish();
+    };
+    this._departure = { promise, finish, button };
+    if (!track || !track.classList.contains("flightReady") || reduced) finish();
+    else {
+      track.addEventListener("animationend", onEnd);
+      // A missing/stalled animation event must not require a second tap.
+      timer = setTimeout(finish, 1400);
+    }
     return promise;
   }
 
@@ -4549,8 +4598,10 @@ class MenuUI {
     this._departure = null;
     this.el.classList.remove("menuDeparting");
     if (departure) {
-      clearTimeout(departure.timer);
-      if (departure.button) departure.button.disabled = false;
+      if (departure.button) {
+        departure.button.disabled = false;
+        departure.button.removeAttribute("aria-busy");
+      }
       departure.finish();
     }
   }
@@ -4956,28 +5007,22 @@ async function loadOptionalImage(candidates) {
 
 async function configureServiceWorker() {
   if (!("serviceWorker" in navigator)) return;
+  // Capacitor uses bundled assets, not the public website's worker.
+  if (window.Capacitor?.isNativePlatform?.() || location.protocol === "capacitor:") return;
 
   if (isLocalDev()) {
-    try {
-      const regs = await navigator.serviceWorker.getRegistrations();
-      await Promise.all(regs.map((reg) => reg.unregister()));
-    } catch (error) {
-      console.warn("Failed to unregister service workers in local dev:", error);
-    }
-
-    try {
-      if ("caches" in window) {
-        const keys = await caches.keys();
-        await Promise.all(keys.map((key) => caches.delete(key)));
-      }
-    } catch (error) {
-      console.warn("Failed to clear cache storage in local dev:", error);
-    }
-
+    // Only remove OwlFly's own development worker, not all origin data.
+    const own = new URL("./sw.js", location.href).href;
+    const regs = await navigator.serviceWorker.getRegistrations();
+    await Promise.all(regs.filter(reg => [reg.active, reg.waiting, reg.installing]
+      .some(worker => worker?.scriptURL === own)).map(reg => reg.unregister()));
     return;
   }
 
-  await navigator.serviceWorker.register("./sw.js");
+  // The worker has no fetch handler: network navigation and the deployment's
+  // revisioned script/CSS URLs stay authoritative. Never force a mid-run reload.
+  const registration = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
+  await registration.update();
 }
 
 function getDefaultProfile() {
@@ -5059,7 +5104,7 @@ function rewardSpriteCandidates() {
   ]);
 }
 
-async function loadFrameSet(count, candidateFactory, label) {
+async function loadFrameSet(count, candidateFactory, label, onFrame) {
   const frames = await Promise.all(
     Array.from({ length: count }, async (_, offset) => {
       const index = offset + 1;
@@ -5070,38 +5115,33 @@ async function loadFrameSet(count, candidateFactory, label) {
         console.warn(`${label} sprite ${index} missing. Checked:`, candidates);
       }
 
+      onFrame?.(offset, frame);
       return frame;
     })
   );
 
-  return frames.filter(Boolean);
+  return frames;
 }
 
 async function preloadSprites(renderer) {
-  const [f0, f1, f2] = await Promise.all([
-    loadFirstImage(assetCandidates("assets/sprites/owl_frame_0.png")),
-    loadFirstImage(assetCandidates("assets/sprites/owl_frame_1.png")),
-    loadFirstImage(assetCandidates("assets/sprites/owl_frame_2.png")),
+  // Keep original sprite indices even when a request stalls or fails.
+  // Fill ready artwork independently; the renderer uses collision-matched
+  // silhouettes for individual missing obstacles.
+  const clouds = Array(6).fill(null);
+  const buildings = Array(13).fill(null);
+  const refresh = () => renderer.setObstacleSprites({ clouds, buildings });
+  const hazards = Promise.all([
+    loadFrameSet(6, cloudFrameCandidates, "Cloud", (i, frame) => { clouds[i] = frame; refresh(); }),
+    loadFrameSet(13, buildingFrameCandidates, "Building", (i, frame) => { buildings[i] = frame; refresh(); }),
   ]);
-
-  renderer.setOwlFrames(f0, f1, f2);
-
-  const [g0, g1, g2, rewardSprite] = await Promise.all([
-    loadOptionalImage(glideOwlFrameCandidates(0)),
-    loadOptionalImage(glideOwlFrameCandidates(1)),
-    loadOptionalImage(glideOwlFrameCandidates(2)),
-    loadOptionalImage(rewardSpriteCandidates()),
-  ]);
-
-  renderer.setGlideOwlFrames(g0 || f0, g1 || f1, g2 || f2);
-  renderer.setRewardSprite(rewardSprite);
-
-  const [clouds, buildings] = await Promise.all([
-    loadFrameSet(6, cloudFrameCandidates, "Cloud"),
-    loadFrameSet(13, buildingFrameCandidates, "Building"),
-  ]);
-
-  renderer.setObstacleSprites({ clouds, buildings });
+  const owl = [null, null, null];
+  const flight = Promise.all(owl.map(async (_, i) => {
+    owl[i] = await loadOptionalImage(glideOwlFrameCandidates(i));
+    renderer.setOwlFrames(...owl);
+    renderer.setGlideOwlFrames(...owl);
+  }));
+  const reward = loadOptionalImage(rewardSpriteCandidates()).then(sprite => renderer.setRewardSprite(sprite));
+  await Promise.all([hazards, flight, reward]);
 }
 function boot() {
   if (window.__owlfly_booted) return;
@@ -5156,7 +5196,7 @@ function boot() {
   window.addEventListener("resize", syncCanvasSize);
   window.addEventListener("orientationchange", syncCanvasSize);
 
-  const spritesReady = preloadSprites(renderer).catch((error) => {
+  void preloadSprites(renderer).catch((error) => {
     console.warn("Sprite preload failed:", error);
   });
 
@@ -5348,9 +5388,6 @@ hit: audioCandidates("hit.wav"),
 
   async function prime() {
     if (!foreground || needsResume) return;
-    window.removeEventListener("pointerdown", prime);
-    window.removeEventListener("keydown", prime);
-
     audio.setMix(settings.audio);
     await audio.prime();
     if (!foreground || needsResume) return;
@@ -5364,8 +5401,15 @@ hit: audioCandidates("hit.wav"),
     applyMusicState();
   }
 
-  window.addEventListener("pointerdown", prime);
-  window.addEventListener("keydown", prime);
+  function primeOnGesture(event) {
+    // Let the native Fly click own its gesture. Touch pointerup also works on
+    // browsers that do not grant media activation on touch pointerdown.
+    if (event.target?.closest?.("#startBtn") || audio.getContext()?.state === "running") return;
+    void prime().catch(error => console.warn("Audio activation deferred:", error));
+  }
+
+  window.addEventListener("pointerup", primeOnGesture, { passive: true });
+  window.addEventListener("keydown", primeOnGesture);
 
   function handleProgress(evt) {
     const res = applyProgressEvent(profile, evt);
@@ -5450,13 +5494,13 @@ hit: audioCandidates("hit.wav"),
     if (!foreground || needsResume || startingGame || state.mode === "intro" || state.mode === "playing" || state.mode === "countdown") return;
     const startEpoch = activityEpoch;
 
-    // Make the Start/Restart tap a fresh opportunity to unlock or resume sound.
-    // Do this before awaiting sprites so the request still has user activation.
-    const soundReady = prime();
+    // Claim the tap synchronously, with visible feedback. Asset decoding and
+    // WebAudio activation may be slow or never settle; neither gates the run.
     startingGame = true;
     const departure = state.mode === "menu" ? uiMenu.beginDeparture() : Promise.resolve();
     try {
-      await Promise.all([spritesReady, soundReady, departure]);
+      void prime().catch(error => console.warn("Audio activation deferred:", error));
+      await departure;
     } finally {
       startingGame = false;
     }
