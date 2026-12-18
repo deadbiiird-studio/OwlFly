@@ -13,7 +13,12 @@ cp docs/STORE_LISTING.md store-review/
 } > store-review/source-and-hashes.txt
 # The earlier 1080x1920 software-rendered emulator took 15–40s per touch/capture
 # and disconnected. Preserve the phone aspect ratio and ~411dp width while
-# reducing the actual pixel workload. Still a real API-36 emulator screenshot.
+# reducing the actual pixel workload. Record the actual emulator API separately.
+{
+  echo "Device API: $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+  echo "Android version: $(adb shell getprop ro.build.version.release | tr -d '\r')"
+  adb shell dumpsys webviewupdate
+} > store-review/device-environment.txt
 adb shell wm size 720x1280
 adb shell wm density 280
 adb shell wm size

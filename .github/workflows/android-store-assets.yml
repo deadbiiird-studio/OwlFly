@@ -29,6 +29,12 @@ on:
       - 'package*.json'
       - 'capacitor.config.json'
   workflow_dispatch:
+    inputs:
+      device_api:
+        description: "Android system image to test (the app always targets API 36)"
+        type: choice
+        options: ['35', '36']
+        default: '35'
 
 permissions:
   contents: read
@@ -36,7 +42,7 @@ permissions:
 jobs:
   store-review:
     # Do not follow the newly rolled-out Ubuntu 26.04 image while diagnosing
-    # repeated host emulator disconnects; the Android SDK/API under test stays 36.
+    # repeated host emulator disconnects. The built app still targets API 36.
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -71,13 +77,15 @@ jobs:
       - name: Verify policy access and capture the actual Android app
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 36
+          # API-36 emulator WebView repeatedly disconnected/crashed on two host
+          # images and rendering backends. Test the same target-36 APK on API 35.
+          # API 36 remains available via manual dispatch; require a real modern
+          # Android device smoke test before production distribution.
+          api-level: ${{ inputs.device_api || '35' }}
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          # Both SwiftShader direct and indirect disconnected on the 26.04 host.
-          # Try Android's supported ANGLE backend on the stable 24.04 image.
-          emulator-options: -no-window -gpu swangle -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           disable-animations: false
           # The emulator runner executes script lines in separate shells. Keep
           # the lifecycle of background ADB processes inside one bash script.

@@ -31,7 +31,9 @@ public class StoreAssetsTest {
             result.set(value);
             done.countDown();
         }));
-        assertTrue("WebView JS callback", done.await(5, TimeUnit.SECONDS));
+        // The shared emulator can be slow to schedule a freshly started renderer.
+        // A missing callback is still a failure, not a skipped assertion.
+        assertTrue("WebView JS callback", done.await(20, TimeUnit.SECONDS));
         return result.get();
     }
 
