@@ -97,9 +97,14 @@ public class StoreAssetsTest {
             shot.setHasAlpha(false);
             File dir = new File(instrumentation.getTargetContext().getFilesDir(), "store-review");
             assertTrue(dir.isDirectory() || dir.mkdirs());
-            try (FileOutputStream file = new FileOutputStream(new File(dir, name + ".png"))) {
+            // Only announce a complete, closed PNG; the host can collect it while this test is running.
+            File pending = new File(dir, name + ".pending");
+            File complete = new File(dir, name + ".png");
+            try (FileOutputStream file = new FileOutputStream(pending)) {
                 assertTrue(shot.compress(Bitmap.CompressFormat.PNG, 100, file));
             }
+            assertTrue("Publish complete screenshot", pending.renameTo(complete));
+            Log.i("OwlFlyStoreAssets", "CAPTURE " + name);
         } finally {
             shot.recycle();
         }
@@ -139,6 +144,7 @@ public class StoreAssetsTest {
             tap(scenario, "#startBtn");
             waitFor(scenario, "document.querySelector('#flightMenuBtn') && !document.querySelector('#hud').classList.contains('hidden') && document.querySelector('#menu').classList.contains('hidden') && window.__owlflyStoreTrace.includes('3')");
             capture("02-countdown");
+            Log.i("OwlFlyStoreAssets", "PASS Fly entered countdown");
             waitFor(scenario, "window.__owlflyStoreTrace.includes('GO!')");
             // Keep the owl airborne long enough for the first obstacles to enter.
             for (int i = 0; i < 4; i++) {
@@ -146,11 +152,14 @@ public class StoreAssetsTest {
                 SystemClock.sleep(480);
             }
             capture("03-flight");
+            Log.i("OwlFlyStoreAssets", "PASS gameplay received native touches");
             // Let the round end naturally; automatic restart must produce a fresh countdown.
             waitFor(scenario, "window.__owlflyStoreTrace.lastIndexOf('3') > window.__owlflyStoreTrace.indexOf('GO!')");
             capture("04-restart");
+            Log.i("OwlFlyStoreAssets", "PASS automatic restart countdown");
             tap(scenario, "#flightMenuBtn");
             waitFor(scenario, menuReady);
+            Log.i("OwlFlyStoreAssets", "PASS Home returned to menu");
         }
     }
 }
