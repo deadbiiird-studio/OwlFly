@@ -1,0 +1,106 @@
+name: OwlFly Android store asset review
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-store-assets.yml'
+      - 'android/**'
+      - 'src/**'
+      - 'web/**'
+      - 'store/google-play/**'
+      - 'docs/STORE_LISTING.md'
+      - 'tooling/build.mjs'
+      - 'tooling/qa/android-store-assets.sh'
+      - 'tooling/qa/verify-android-package.py'
+      - 'package*.json'
+      - 'capacitor.config.json'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-store-assets.yml'
+      - 'android/**'
+      - 'src/**'
+      - 'web/**'
+      - 'store/google-play/**'
+      - 'docs/STORE_LISTING.md'
+      - 'tooling/build.mjs'
+      - 'tooling/qa/android-store-assets.sh'
+      - 'tooling/qa/verify-android-package.py'
+      - 'package*.json'
+      - 'capacitor.config.json'
+  workflow_dispatch:
+    inputs:
+      device_api:
+        description: "Android system image to test (the app always targets API 36)"
+        type: choice
+        options: ['35', '36']
+        default: '35'
+
+permissions:
+  contents: read
+
+jobs:
+  store-review:
+    # Do not follow the newly rolled-out Ubuntu 26.04 image while diagnosing
+    # repeated host emulator disconnects. The built app still targets API 36.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.1.0'
+      - name: Build the candidate and dedicated screenshot test
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+          cd android
+          bash ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify exact packaged artwork and web game
+        run: |
+          mkdir -p store-review
+          python3 tooling/qa/verify-android-package.py android/app/build/outputs/apk/debug/app-debug.apk > store-review/package-evidence.json
+      - name: Enable hardware acceleration for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify policy access and capture the actual Android app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          # API-36 emulator WebView repeatedly disconnected/crashed on two host
+          # images and rendering backends. Test the same target-36 APK on API 35.
+          # API 36 remains available via manual dispatch; require a real modern
+          # Android device smoke test before production distribution.
+          api-level: ${{ inputs.device_api || '35' }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          disable-animations: false
+          # The emulator runner executes script lines in separate shells. Keep
+          # the lifecycle of background ADB processes inside one bash script.
+          script: bash tooling/qa/android-store-assets.sh
+      - name: Record host diagnostics after an emulator failure
+        if: failure()
+        run: |
+          mkdir -p store-review
+          free -h > store-review/host-memory.txt
+          sudo dmesg --level=err,warn | tail -n 100 > store-review/host-kernel.txt || true
+      - name: Upload review assets with exact source and APK hashes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: owlfly-android-store-review-${{ github.sha }}
+          path: store-review/
+          if-no-files-found: error
+          retention-days: 14
