@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { webkit, devices } from "playwright";
+import { chromium, webkit, devices } from "playwright";
 
 const port = 18829;
 const url = "http://127.0.0.1:" + port + "/index.html";
@@ -13,8 +13,10 @@ try {
     if (n===49) throw Error("Local game server did not start");
     await sleep(100);
   }
-  browser = await webkit.launch();
-  const context = await browser.newContext({ ...devices["iPhone 13"] });
+  const engine = process.env.OWL_QA_BROWSER === "chromium" ? chromium : webkit;
+  const profile = engine === chromium ? "Pixel 7" : "iPhone 13";
+  browser = await engine.launch();
+  const context = await browser.newContext({ ...devices[profile] });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -57,9 +59,16 @@ try {
   assert.ok(held, "building preload deliberately held");
   // A real touch gesture; no second click or browser resets.
   await page.locator("#startBtn").tap();
+  const departure = page.locator(".menuDeparting .menuFlightTrack");
+  await departure.waitFor({ state: "attached" });
+  assert.equal(await departure.evaluate(el => getComputedStyle(el).animationDuration), "2s");
+  await page.waitForTimeout(300);
+  const departureX = await departure.evaluate(el => el.getBoundingClientRect().x);
+  await page.waitForTimeout(180);
+  assert.ok(await departure.evaluate(el => el.getBoundingClientRect().x) < departureX, "departure moves right to left at the normalized duration");
   await page.waitForFunction(() => document.querySelector("#hud:not(.hidden)") && document.querySelector("#menu.hidden"), null, { timeout: 3000 });
   await page.waitForFunction(() => window.__countdownSeen.includes("3"), null, { timeout: 2500 });
-  console.log("PASS WebKit first tap enters countdown even with stalled media and sprite loading");
+  console.log("PASS " + profile + " first tap enters countdown even with stalled media and sprite loading");
   await held.abort().catch(() => {});
   await page.unrouteAll({ behavior: "ignoreErrors" });
   // Warm navigation and accessibility path in the same context, preserving storage.
