@@ -19,20 +19,27 @@ async function main(){
  }
  browser=await chromium.launch({headless:true});
  const context=await browser.newContext({reducedMotion:'no-preference'});
- const page=await context.newPage(), session=await context.newCDPSession(page);
+ let page, session;
  const errors=[], externalRequests=[];
- page.on('request',request=>{
-  const url=request.url();
-  if(/^https?:/.test(url) && new URL(url).origin!==origin) externalRequests.push(url);
- });
- session.on('Runtime.exceptionThrown',e=>errors.push(e.exceptionDetails.text));
+ async function freshPage(w,h) {
+  if (page) await page.close();
+  page=await context.newPage();
+  await page.setViewportSize({width:w,height:h});
+  await page.bringToFront();
+  session=await context.newCDPSession(page);
+  page.on('request',request=>{
+   const url=request.url();
+   if(/^https?:/.test(url) && new URL(url).origin!==origin) externalRequests.push(url);
+  });
+  page.on('pageerror',error=>errors.push(error.stack || error.message));
+  await cdp('Page.enable'); await cdp('Runtime.enable');
+ }
  function cdp(method,params={}){return session.send(method,params)}
  async function ev(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value}
- async function until(expression,ms=12000){let start=Date.now();while(Date.now()-start<ms){if(await ev(expression))return;await sleep(80)}throw Error('timeout '+expression)}
+ async function until(expression,ms=12000){let start=Date.now();while(Date.now()-start<ms){if(await ev(expression))return;await sleep(80)}console.error('Failed browser state:',JSON.stringify(await ev("({trace:window.__owlflyRoundTrace,visibility:document.visibilityState,focus:document.hasFocus(),hud:document.querySelector('#hud')?.className,menu:document.querySelector('#menu')?.className})")),JSON.stringify(errors));await shot('failure-'+Date.now());throw Error('timeout '+expression)}
  async function shot(name){const {data}=await cdp('Page.captureScreenshot',{format:'png'});writeFileSync(path.join(outputDir,name+'.png'),Buffer.from(data,'base64'))}
- await cdp('Page.enable'); await cdp('Runtime.enable');
  // Observe the canvas itself, rather than inferring round behavior from hidden DOM.
- await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`(() => {
+ const observeRound = `(() => {
    const trace = window.__owlflyRoundTrace = [];
    const proto = CanvasRenderingContext2D.prototype;
    const push = (event) => { if (trace[trace.length - 1] !== event) trace.push(event); };
@@ -47,13 +54,13 @@ async function main(){
    };
    proto.fillRect = function(x,y,w,h) {
      if (this.canvas.id === 'game' && x === 0 && y === 0 && w === 480 && h === 800 &&
-         (this.fillStyle.startsWith('rgba(0, 0, 0,') || this.fillStyle === '#000000')) push('fade');
+         (typeof this.fillStyle === 'string' && (this.fillStyle.startsWith('rgba(0, 0, 0,') || this.fillStyle === '#000000'))) push('fade');
      return rect.call(this,x,y,w,h);
    };
- })();`});
+ })();`;
 
  for(const [w,h] of [[360,640],[384,832],[832,384],[1280,720]]){
-  await cdp('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
+  await freshPage(w,h);
   await page.goto(origin+'/index.html?viewport='+w,{waitUntil:'domcontentloaded'});
   await until("document.querySelector('#brandIntro:not(.hidden)') !== null");
   await until("Number(getComputedStyle(document.querySelector('.brandEmblem')).opacity) > .95");
@@ -78,6 +85,7 @@ async function main(){
   const idleA=await ev(owlBounds); await sleep(200); const idleB=await ev(owlBounds);
   assert.ok(idleB.x > idleA.x, 'idle owl travels right');
   if(w===384 || w===832) await shot('owlfly-twilight-'+w);
+  if(w===384) await ev(observeRound);
   await cdp('Input.dispatchMouseEvent',{type:'mousePressed',x:b.center,y:b.y+b.h/2,button:'left',clickCount:1});
   await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',x:b.center,y:b.y+b.h/2,button:'left',clickCount:1});
   await until("document.querySelector('#menu').classList.contains('menuDeparting')");
@@ -105,7 +113,7 @@ async function main(){
   }
 
  }
- await cdp('Emulation.setDeviceMetricsOverride',{width:384,height:832,deviceScaleFactor:1,mobile:false});
+ await freshPage(384,832);
  await page.goto(origin+'/home.html',{waitUntil:'domcontentloaded'});
  await until("document.querySelector('.homeIntro') && getComputedStyle(document.querySelector('.homeIntro')).visibility==='visible'");
  assert.equal(await ev("document.querySelector('.homeIntro').textContent.trim()"), "");
