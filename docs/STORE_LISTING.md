@@ -16,12 +16,12 @@ Tap to flap, hold to climb, and release to descend. Read the gaps between buildi
 - Simple one-touch flight controls.
 - A changing skyline and increasingly challenging routes.
 - Short, replayable flights and personal best scores.
-- Unlockable sky themes and achievements.
 
 Find your rhythm. Take flight.
 
 ## Presentation and submission checks
-- Use screenshots captured from the actual approved production candidate, not concept art.
+- Use the icon and feature graphic in `store/google-play/`; capture screenshots from the selected Android candidate and review them before uploading. See the asset guide in that directory.
+- Do not advertise themes or achievements until they are reliably reachable in the game UI.
 - Target audience direction: teens and older (13+); confirm actual Play Console declarations and content rating independently.
 - Proposed brand line for review: “From a bird’s-eye view.” Do not imply a first-person camera.
 - Do not make unverified privacy, monetization, availability or performance claims.

@@ -12,6 +12,8 @@ test("Twilight entrance has a named wordmark, one native Fly button and the exis
   assert.match(entrance, /alt="OwlFly"/);
   assert.equal((entrance.match(/<button\b/g) || []).length, 1);
   assert.match(entrance, /id="startBtn">Fly/);
+  assert.match(entrance, /<a[^>]+id="privacyLink"[^>]+href="\.\/privacy\.html">Privacy Policy<\/a>/);
+  assert.match(read("web/privacy.html"), /<h1>Privacy Policy<\/h1>/);
   assert.match(source, /startBtn\?\.addEventListener\("click", onStart\)/);
   assert.match(source, /classList\.toggle\("twilightMenu", !optionsOnly\)/);
   assert.match(source, /classList\.remove\("twilightMenu"\)/);

@@ -1,0 +1,76 @@
+name: OwlFly Android store asset review
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-store-assets.yml'
+      - 'android/**'
+      - 'src/**'
+      - 'web/**'
+      - 'store/google-play/**'
+      - 'docs/STORE_LISTING.md'
+      - 'tooling/build.mjs'
+      - 'package*.json'
+      - 'capacitor.config.json'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-store-assets.yml'
+      - 'android/**'
+      - 'src/**'
+      - 'web/**'
+      - 'store/google-play/**'
+      - 'docs/STORE_LISTING.md'
+      - 'tooling/build.mjs'
+      - 'package*.json'
+      - 'capacitor.config.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  store-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.1.0'
+      - name: Build the candidate and dedicated screenshot test
+        run: |
+          npm ci
+          npm run build
+          npx cap sync android
+          cd android
+          bash ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Enable hardware acceleration for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify policy access and capture the actual Android app
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: bash tooling/qa/android-store-assets.sh
+      - name: Upload review assets with exact source and APK hashes
+        uses: actions/upload-artifact@v4
+        with:
+          name: owlfly-android-store-review-${{ github.sha }}
+          path: store-review/
+          if-no-files-found: error
+          retention-days: 14

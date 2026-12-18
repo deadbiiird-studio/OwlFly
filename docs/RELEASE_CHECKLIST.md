@@ -55,10 +55,10 @@
 
 ## Store Prep
 
-- [ ] Icon (512x512)
-- [ ] Feature graphic
-- [ ] Screenshots
-- [ ] Description
+- [ ] Verify `store/google-play/icon-512.png` and `feature-graphic.png` against the selected Android build.
+- [ ] Capture and visually review Android screenshots from the selected candidate (not web or concept screenshots).
+- [ ] Check the production store description against `docs/STORE_LISTING.md`.
+- [ ] Open Privacy Policy from the game main menu, confirm local policy loads offline and return to the game; verify the public URL in Play Console.
 
 ---
 
