@@ -1,0 +1,67 @@
+name: OwlFly launch media
+on:
+  pull_request:
+    paths:
+      - 'marketing/**'
+      - '.github/workflows/launch-media.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'marketing/**'
+      - '.github/workflows/launch-media.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  create-launch-clips:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Rebuild reviewed game without changing the source
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code -- web/game.js
+          npm run test
+      - name: Install capture and render tools
+        run: |
+          npm install --no-save --package-lock=false playwright@1.62.1
+          npx playwright install --with-deps chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m pip install Pillow==11.3.0 numpy==2.3.2
+      - name: Capture authentic moving gameplay and browser screenshots
+        run: node marketing/capture.cjs launch-media web
+      - name: Render and validate four social videos
+        run: python marketing/render.py launch-media
+      - name: Upload launch materials and evidence
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: owlfly-launch-media-${{ github.sha }}
+          path: |
+            launch-media/final/*.mp4
+            launch-media/review/*.jpg
+            launch-media/browser-screenshots/*.png
+            launch-media/*-evidence.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Preserve capture results for troubleshooting
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: owlfly-launch-media-diagnostic-${{ github.run_id }}
+          path: |
+            launch-media/gameplay.mp4
+            launch-media/browser-screenshots/*.png
+            launch-media/*-evidence.json
+          if-no-files-found: warn
+          retention-days: 14
