@@ -37,11 +37,15 @@ jobs:
       - name: Visual readability gate
         run: npm run eval:visual
 
+      - name: Install pinned Chromium visual test runner
+        run: |
+          npm install --no-save --package-lock=false playwright@1.62.1
+          npx playwright install --with-deps chromium
+
       - name: Responsive cinematic entrance and menu smoke
         shell: bash
         run: |
           set -euo pipefail
-          export OWLFLY_CHROME_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           export OWLFLY_SMOKE_OUT="$RUNNER_TEMP/owlfly-visual-review"
           node tooling/qa/twilight-browser-smoke.cjs | tee "$RUNNER_TEMP/owlfly-visual-smoke.txt"
       - name: Upload visual review screenshots and smoke log

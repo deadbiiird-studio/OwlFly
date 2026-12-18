@@ -1,29 +1,34 @@
 const {spawn}=require('node:child_process');
-const {readFileSync,writeFileSync,mkdtempSync,rmSync,mkdirSync}=require('node:fs');
-const WebSocket=globalThis.WebSocket || require('ws');
+const {writeFileSync,mkdirSync}=require('node:fs');
+const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const root=process.cwd();
-const profile=mkdtempSync(path.join(require('node:os').tmpdir(),'owlfly-twilight-chrome-'));
 const portEnv=process.env.OWLFLY_SMOKE_PORT || '18823';
 const outputDir=process.env.OWLFLY_SMOKE_OUT || require('node:os').tmpdir();
 mkdirSync(outputDir,{recursive:true});
 const server=spawn('python3',['-m','http.server',portEnv,'--bind','127.0.0.1','--directory',path.join(root,'web')],{stdio:'ignore'});
-const chrome=spawn(process.env.OWLFLY_CHROME_BIN || 'chromium',['--headless','--no-sandbox','--disable-gpu','--remote-debugging-port=0','--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','about:blank'],{stdio:'ignore'});
-let socket;
+let browser;
 async function main(){
- let port;
- for(let i=0;i<80;i++){try{port=readFileSync(path.join(profile,'DevToolsActivePort'),'utf8').split('\n')[0];break}catch{await sleep(100)}}
- assert.ok(port,'Chrome debug port');
- const pages=await (await fetch('http://127.0.0.1:'+port+'/json/list')).json();
- socket=new WebSocket(pages.find(p=>p.type==='page').webSocketDebuggerUrl);
- await new Promise((r,j)=>{socket.addEventListener('open',r,{once:true});socket.addEventListener('error',j,{once:true})});
- let id=0; const pending=new Map(), errors=[];
- socket.addEventListener('message',e=>{const m=JSON.parse(e.data);if(m.id){const p=pending.get(m.id);if(p){pending.delete(m.id);m.error?p.reject(Error(JSON.stringify(m.error))):p.resolve(m.result)}}else if(m.method==='Runtime.exceptionThrown'){errors.push(m.params.exceptionDetails.text)}});
- function cdp(method,params={}){return new Promise((resolve,reject)=>{const seq=++id;pending.set(seq,{resolve,reject});socket.send(JSON.stringify({id:seq,method,params}));setTimeout(()=>{if(pending.delete(seq))reject(Error('timeout '+method))},8000).unref()})}
+ const origin='http://127.0.0.1:'+portEnv;
+ for(let i=0;i<100;i++){
+  try { if((await fetch(origin+'/index.html')).ok) break; }catch{}
+  if(i===99) throw Error('Local game server did not start');
+  await sleep(100);
+ }
+ browser=await chromium.launch({headless:true});
+ const context=await browser.newContext({reducedMotion:'no-preference'});
+ const page=await context.newPage(), session=await context.newCDPSession(page);
+ const errors=[], externalRequests=[];
+ page.on('request',request=>{
+  const url=request.url();
+  if(/^https?:/.test(url) && new URL(url).origin!==origin) externalRequests.push(url);
+ });
+ session.on('Runtime.exceptionThrown',e=>errors.push(e.exceptionDetails.text));
+ function cdp(method,params={}){return session.send(method,params)}
  async function ev(expression){const r=await cdp('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(r.exceptionDetails)throw Error(JSON.stringify(r.exceptionDetails));return r.result.value}
- async function until(expression,ms=6000){let start=Date.now();while(Date.now()-start<ms){if(await ev(expression))return;await sleep(80)}throw Error('timeout '+expression)}
+ async function until(expression,ms=12000){let start=Date.now();while(Date.now()-start<ms){if(await ev(expression))return;await sleep(80)}throw Error('timeout '+expression)}
  async function shot(name){const {data}=await cdp('Page.captureScreenshot',{format:'png'});writeFileSync(path.join(outputDir,name+'.png'),Buffer.from(data,'base64'))}
  await cdp('Page.enable'); await cdp('Runtime.enable');
  // Observe the canvas itself, rather than inferring round behavior from hidden DOM.
@@ -49,7 +54,7 @@ async function main(){
 
  for(const [w,h] of [[360,640],[384,832],[832,384],[1280,720]]){
   await cdp('Emulation.setDeviceMetricsOverride',{width:w,height:h,deviceScaleFactor:1,mobile:false});
-  await cdp('Page.navigate',{url:'http://127.0.0.1:'+portEnv+'/index.html?viewport='+w});
+  await page.goto(origin+'/index.html?viewport='+w,{waitUntil:'domcontentloaded'});
   await until("document.querySelector('#brandIntro:not(.hidden)') !== null");
   await until("Number(getComputedStyle(document.querySelector('.brandEmblem')).opacity) > .95");
   assert.deepEqual(await ev("[...document.querySelectorAll('.brandWords span')].map(e=>e.textContent)"), ["From","A","Birds","Eye","View"]);
@@ -101,7 +106,7 @@ async function main(){
 
  }
  await cdp('Emulation.setDeviceMetricsOverride',{width:384,height:832,deviceScaleFactor:1,mobile:false});
- await cdp('Page.navigate',{url:'http://127.0.0.1:'+portEnv+'/home.html'});
+ await page.goto(origin+'/home.html',{waitUntil:'domcontentloaded'});
  await until("document.querySelector('.homeIntro') && getComputedStyle(document.querySelector('.homeIntro')).visibility==='visible'");
  assert.equal(await ev("document.querySelector('.homeIntro').textContent.trim()"), "");
  await until("getComputedStyle(document.querySelector('.homeIntro')).visibility==='hidden'");
@@ -110,7 +115,8 @@ async function main(){
  assert.equal(await ev("!!document.querySelector('a[href=\"./privacy.html\"]') && !!document.querySelector('#how-to-fly')"),true);
  await shot('owlfly-twilight-home');
  console.log('PASS homepage intro dismissal, shared wordmark, player/privacy/guide links');
+ assert.deepEqual(externalRequests,[],'game and website shell must not initiate third-party network requests');
  assert.deepEqual(errors,[]);
  console.log('PASS no uncaught browser runtime exceptions');
 }
-main().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{socket?.close();chrome.kill();server.kill();setTimeout(()=>{try{rmSync(profile,{recursive:true,force:true})}catch{}},400)});
+main().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{try{await browser?.close()}finally{server.kill()}});

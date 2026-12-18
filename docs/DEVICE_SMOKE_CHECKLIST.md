@@ -1,7 +1,7 @@
-# OwlFly — Closed Alpha v3 Physical-Device Smoke Test
+# OwlFly — Current Android Physical-Device Smoke Test
 
 **Authority:** Human tester on an installed Android build. This is a test procedure, not proof of passing.  
-**Release baseline:** `com.owlfly.game`, versionCode **3**, versionName **1.0.2**, minimum API **24**, target API **36** (source on main at `6da055c8`).  
+**Release identity:** `com.owlfly.game`, minimum API **24**, target API **36**. Use the version and SHA in the selected build evidence, not a historical alpha number.  
 **Build identity:** Record actual installed Play versionCode, delivery track, device, and test date before completing this checklist. Do not assume the source version is already installed.
 
 ## Evidence header
@@ -19,8 +19,8 @@
 
 - [ ] Install the expected version from the authorized Play closed-testing link; do not infer participation from an invitation alone.
 - [ ] Launch with no blank screen, missing assets, or inaccessible primary controls.
-- [ ] On narrow and short portrait screens, confirm menu/buttons and game-over panel remain reachable. Mobile menu-centering PR #21 is **not merged**; record real measurements/issues instead of assuming it is fixed.
-- [ ] Verify mute, Music On/Off, Motion: Low/Full, and sky-theme controls. Low motion can change how wing animation appears; compare Full motion before reporting missing frames.
+- [ ] On narrow and short portrait screens, confirm Fly, Privacy Policy and the in-flight Home and mute controls remain visible and reachable. Check landscape for overlap or clipping.
+- [ ] Verify the in-flight mute control and system reduced-motion behavior. Theme, achievements and options controls are not part of the public menu; do not advertise them.
 - [ ] Check back-to-menu and pause/resume flows without duplicate overlays.
 
 ## Phase B — Every start and restart (mandatory)
@@ -36,7 +36,7 @@
 - [ ] **Tap:** one flap impulse; visible upward response, normal gravity afterward.
 - [ ] **Hold:** repeated bounded flap impulses approximately every 0.2 s; no infinite acceleration or silent collision immunity.
 - [ ] **Release:** repeated flapping stops and normal falling resumes. Also verify pointer cancellation, app focus loss, and Space/Enter key release where applicable.
-- [ ] Owl cycles its existing three wing frames in step with flap actions. Check both Motion: Full and Motion: Low.
+- [ ] Owl cycles its existing three wing frames in step with flap actions. Check both normal and OS reduced-motion preference where supported.
 - [ ] Owl remains within gameplay bounds; input does not trigger duplicate actions.
 
 ## Phase D — Buildings, clouds, score, collision
@@ -45,16 +45,16 @@
 - [ ] Rooftop variation should be present in the latest **source**, but confirm its presence in the **installed bundle** rather than assuming it was delivered.
 - [ ] Check collisions against visible building edges and clouds, including when objects leave and reenter the screen.
 - [ ] **Collision is authoritative:** a normal collision ends the run. No legacy Fracture/glide/reentry reward sequence or hidden invulnerability is an expected success condition.
-- [ ] Passing obstacles increases score once each; one crash produces one game-over event and one completed run record.
+- [ ] Passing obstacles increases score once each; one crash produces one collision pose, fade and automatic restart; no separate game-over screen.
 - [ ] Restart resets current score without erasing stored best-score progress.
 
 ## Phase E — Audio, accessibility, resilience
 
 - [ ] Compare countdown GO sound, flap, score and crash sounds for overlap or silence, including after repeated restarts.
-- [ ] Change volume/mute/music settings, close and relaunch, and check persistence.
+- [ ] Toggle mute, close and relaunch, and check persistence of sound preference and personal best.
 - [ ] Interrupt the app, return from multitasking, and verify no unintended held input or duplicate game loops.
 - [ ] Check text contrast, interaction sizes, orientation changes and any clipped touch targets.
-- [ ] Locate an accessible privacy-policy link *inside the Android app*. If absent, mark **FAIL/RELEASE REVIEW**, not PASS solely because the website has a policy page.
+- [ ] Tap Privacy Policy on the actual game main menu. Verify the bundled policy opens without internet, then return to OwlFly. If absent or not usable, mark **FAIL/RELEASE REVIEW**.
 - [ ] If screenshots or questionnaires are used, verify explicit consent and privacy disclosures. PR #23 is schema-only; do **not** claim in-game capture exists without separate shipped proof.
 
 ## Defect record (one per issue)
@@ -72,4 +72,4 @@
 
 The smoke test passes only after a named build is installed on a physical handset and the tester records results. Do not mark Google Play policy compliance, signed-AAB validity, or all closed-testing participation complete from this checklist alone.
 
-See `docs/ALPHA_V3_RELEASE_EVIDENCE_2026-11-19.md` for the separate build and Play delivery gates.
+See `docs/RELEASE_CHECKLIST.md` for the current signing and Play delivery gates. Historical alpha evidence is not proof of the new candidate.
