@@ -73,8 +73,16 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
+          # The default indirect SwiftShader backend is deprecated; the runner
+          # lost its emulator during WebView startup twice with that backend.
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           disable-animations: false
-          script: bash tooling/qa/android-store-assets.sh
+          script: |
+            mkdir -p store-review
+            adb logcat -v threadtime -s AndroidRuntime:E OwlFlyStoreAssets:I chromium:E > store-review/webview-logcat.txt &
+            logcat_pid=$!
+            trap 'kill "$logcat_pid" 2>/dev/null || true; wait "$logcat_pid" 2>/dev/null || true' 0
+            bash tooling/qa/android-store-assets.sh
       - name: Upload review assets with exact source and APK hashes
         if: always()
         uses: actions/upload-artifact@v4
