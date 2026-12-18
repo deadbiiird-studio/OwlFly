@@ -35,7 +35,9 @@ permissions:
 
 jobs:
   store-review:
-    runs-on: ubuntu-latest
+    # Do not follow the newly rolled-out Ubuntu 26.04 image while diagnosing
+    # repeated host emulator disconnects; the Android SDK/API under test stays 36.
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
@@ -73,13 +75,19 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          # The default indirect SwiftShader backend is deprecated; the runner
-          # lost its emulator during WebView startup twice with that backend.
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+          # Both SwiftShader direct and indirect disconnected on the 26.04 host.
+          # Try Android's supported ANGLE backend on the stable 24.04 image.
+          emulator-options: -no-window -gpu swangle -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
           disable-animations: false
           # The emulator runner executes script lines in separate shells. Keep
           # the lifecycle of background ADB processes inside one bash script.
           script: bash tooling/qa/android-store-assets.sh
+      - name: Record host diagnostics after an emulator failure
+        if: failure()
+        run: |
+          mkdir -p store-review
+          free -h > store-review/host-memory.txt
+          sudo dmesg --level=err,warn | tail -n 100 > store-review/host-kernel.txt || true
       - name: Upload review assets with exact source and APK hashes
         if: always()
         uses: actions/upload-artifact@v4
