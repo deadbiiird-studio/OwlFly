@@ -97,7 +97,19 @@ jobs:
 
       - name: Build debug APK for build verification
         working-directory: android
-        run: bash ./gradlew --no-daemon :app:assembleDebug
+        shell: bash
+        run: |
+          set -o pipefail
+          if bash ./gradlew --no-daemon :app:assembleDebug 2>&1 | tee "$RUNNER_TEMP/owlfly-gradle-debug.log"; then
+            exit 0
+          fi
+          if grep -Fq 'Received status code 429' "$RUNNER_TEMP/owlfly-gradle-debug.log"; then
+            echo "::warning::Maven rate limit; retrying this dependency resolution once after 30 seconds"
+            sleep 30
+            bash ./gradlew --no-daemon :app:assembleDebug
+          else
+            exit 1
+          fi
 
       - name: Confirm packaged Android API level
         shell: bash

@@ -102,3 +102,11 @@ test("Sequential splash and decorative menu flight preserve countdown handoff", 
   assert.doesNotMatch(read("web/home.html"), /From a bird’s-eye view\./);
   for (let i=0; i<3; i++) assert.ok(existsSync(file("web/assets/sprites/owl_frame_" + i + ".png")));
 });
+
+
+test("Privacy and HUD respect both browser safe-area and native Capacitor CSS insets", () => {
+  const style = read("web/style.css");
+  assert.match(style, /--owl-safe-bottom: max\(env\(safe-area-inset-bottom, 0px\), var\(--safe-area-inset-bottom, 0px\)\)/);
+  assert.match(style, /bottom: calc\(var\(--owl-safe-bottom\) \+ 8px\)/);
+  assert.match(style, /top: max\(12px, calc\(var\(--owl-safe-top\) \+ 8px\)\)/);
+});

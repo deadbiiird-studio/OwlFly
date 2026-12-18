@@ -76,6 +76,11 @@ async function main(){
   const b=await ev("(()=>{const b=document.querySelector('#startBtn').getBoundingClientRect(); const m=document.querySelector('.twilightWordmark').getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,center:b.x+b.width/2,wordcenter:m.x+m.width/2,wordtop:m.top,wordbottom:m.bottom,buttons:document.querySelectorAll('#menu button').length,scene:getComputedStyle(document.querySelector('#menu')).backgroundImage}})()");
   assert.equal(b.buttons,1);assert.ok(Math.abs(b.center-w/2)<2);assert.ok(Math.abs(b.wordcenter-w/2)<2);assert.ok(b.y+b.h<=h && b.wordtop>=0 && b.wordbottom<=b.y);assert.ok(b.h>=48);assert.match(b.scene,/twilight-scene/);
 
+  if (w===384) {
+   // Simulate Capacitor 8's native Android CSS inset fallback, not gameplay.
+   const inset=await ev("(()=>{const root=document.documentElement,a=document.querySelector('#privacyLink');root.style.setProperty('--safe-area-inset-bottom','48px');const r=a.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,hit=document.elementFromPoint(x,y)===a;root.style.removeProperty('--safe-area-inset-bottom');return {clearance:innerHeight-r.bottom,hit};})()");
+   assert(inset.clearance>=56 && inset.hit,"privacy hit target is clear of a 48px Android navigation inset");
+  }
   const privacy=await ev("(()=>{const a=document.querySelector('#privacyLink'),r=a.getBoundingClientRect(),b=document.querySelector('#startBtn').getBoundingClientRect(); return {href:a.getAttribute('href'),h:r.height,inside:r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth,overlap:!(r.bottom<=b.top||r.top>=b.bottom||r.right<=b.left||r.left>=b.right),hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===a}})()");
   assert.equal(privacy.href,'./privacy.html');
   assert.ok(privacy.h>=44 && privacy.inside && !privacy.overlap && privacy.hit,'privacy link is visible, separate and tappable');

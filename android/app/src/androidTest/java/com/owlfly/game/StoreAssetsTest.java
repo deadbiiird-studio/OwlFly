@@ -4,6 +4,8 @@ import android.app.Instrumentation;
 import android.graphics.Bitmap;
 import android.os.SystemClock;
 import android.view.MotionEvent;
+import android.view.InputDevice;
+import android.util.Log;
 import android.webkit.WebView;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -39,10 +41,22 @@ public class StoreAssetsTest {
             if ("true".equals(evaluate(scenario, "Boolean(" + predicate + ")"))) return;
             SystemClock.sleep(100);
         } while (SystemClock.uptimeMillis() < until);
+        try {
+            Log.e("OwlFlyStoreAssets", "Timed-out DOM: " + evaluate(scenario,
+                "JSON.stringify({url:location.href,focus:document.hasFocus(),visibility:document.visibilityState," +
+                "h1:document.querySelector('h1')?.textContent,taps:window.__owlflyTapTrace," +
+                "menu:document.querySelector('#menu')?.className,round:window.__owlflyStoreTrace})"));
+            capture("99-failure");
+        } catch (Exception diagnostic) {
+            Log.e("OwlFlyStoreAssets", "Unable to collect failure screenshot", diagnostic);
+        }
         fail("WebView condition did not become true: " + predicate);
     }
 
     private void tap(ActivityScenario<MainActivity> scenario, String selector) throws Exception {
+        // Observe the real pointer sequence without changing application behavior.
+        evaluate(scenario, "(()=>{window.__owlflyTapTrace=[];for(const name of ['pointerdown','pointerup','click'])" +
+            "document.addEventListener(name,e=>window.__owlflyTapTrace.push([name,e.target.id,e.clientX,e.clientY]),{capture:true,once:true});return true;})()");
         // Resolve actual rendered coordinates and send a native touch, not a scripted click.
         JSONArray rect = new JSONArray(evaluate(scenario,
             "(()=>{const e=document.querySelector('" + selector + "');" +
@@ -60,11 +74,16 @@ public class StoreAssetsTest {
         });
         float x = location[0] + (float)rect.getDouble(0) * scale[0];
         float y = location[1] + (float)rect.getDouble(1) * scale[0];
+        Log.i("OwlFlyStoreAssets", "Native touch " + selector + " css=" + rect + " webOrigin=" +
+            location[0] + "," + location[1] + " scale=" + scale[0] + " screen=" + x + "," + y);
         long down = SystemClock.uptimeMillis();
         MotionEvent press = MotionEvent.obtain(down, down, MotionEvent.ACTION_DOWN, x, y, 0);
+        press.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         instrumentation.sendPointerSync(press);
         press.recycle();
+        SystemClock.sleep(70);
         MotionEvent release = MotionEvent.obtain(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0);
+        release.setSource(InputDevice.SOURCE_TOUCHSCREEN);
         instrumentation.sendPointerSync(release);
         release.recycle();
     }
@@ -92,6 +111,9 @@ public class StoreAssetsTest {
                 "document.querySelector('#privacyLink') && !document.querySelector('#menu').classList.contains('hidden') && " +
                 "document.querySelector('#brandIntro')?.classList.contains('hidden')";
             waitFor(scenario, menuReady);
+            // Wait for the compositor after the intro and for native insets to settle.
+            SystemClock.sleep(300);
+            capture("00-before-privacy");
             tap(scenario, "#privacyLink");
             waitFor(scenario, "location.pathname.endsWith('/privacy.html') && document.querySelector('h1')?.textContent === 'Privacy Policy'");
             assertTrue("Privacy policy loaded from the local app origin",

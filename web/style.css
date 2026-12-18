@@ -10,6 +10,10 @@
   --cyan: #86f0ff;
   --shadow: 0 24px 80px rgba(0, 0, 0, 0.42);
   --accent: #7ef3d2;
+  --owl-safe-top: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --owl-safe-right: max(env(safe-area-inset-right, 0px), var(--safe-area-inset-right, 0px));
+  --owl-safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+  --owl-safe-left: max(env(safe-area-inset-left, 0px), var(--safe-area-inset-left, 0px));
 }
 
 * {
@@ -463,9 +467,9 @@ input[type="range"] {
 
 .hudBar {
   position: absolute;
-  top: max(12px, env(safe-area-inset-top));
-  left: max(12px, env(safe-area-inset-left));
-  right: max(12px, env(safe-area-inset-right));
+  top: max(12px, calc(var(--owl-safe-top) + 8px));
+  left: max(12px, calc(var(--owl-safe-left) + 8px));
+  right: max(12px, calc(var(--owl-safe-right) + 8px));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -573,7 +577,7 @@ input[type="range"] {
 #menu {
   pointer-events: auto;
   background: radial-gradient(ellipse at 50% 32%, #172b40, #08111d 60%, #050a12);
-  padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  padding: max(18px, var(--owl-safe-top)) max(18px, var(--owl-safe-right)) max(18px, var(--owl-safe-bottom)) max(18px, var(--owl-safe-left));
 }
 .minimalMenu {
   width: min(100%, 380px);
@@ -709,7 +713,7 @@ input[type="range"] {
 /* Mandatory policy access without moving the wordmark or primary Fly control. */
 #menu.twilightMenu .menuPrivacyLink {
   position: absolute;
-  bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--owl-safe-bottom) + 8px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 3;
@@ -732,7 +736,7 @@ input[type="range"] {
 @media (min-aspect-ratio: 1/1) and (max-height: 420px) {
   #menu.twilightMenu .menuPrivacyLink {
     left: auto;
-    right: max(8px, env(safe-area-inset-right, 0px));
+    right: calc(var(--owl-safe-right) + 8px);
     transform: none;
   }
 }
@@ -777,7 +781,7 @@ input[type="range"] {
   33.333%,66.666% { opacity: 0; }
 }
 #menu.twilightMenu.menuDeparting .menuFlightTrack.flightReady {
-  top: auto; bottom: max(10%, env(safe-area-inset-bottom, 0px));
+  top: auto; bottom: max(10%, var(--owl-safe-bottom));
   animation: menuOwlReturn var(--menu-return-time, 2000ms) linear both;
 }
 #menu.menuDeparting .menuFlightOwl { transform: scaleX(-1); }

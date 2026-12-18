@@ -6,7 +6,17 @@ test_apk=android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.a
 mkdir -p store-review
 adb install -r "$apk"
 adb install -r "$test_apk"
+set +e
 adb shell am instrument -w -e class com.owlfly.game.StoreAssetsTest,com.getcapacitor.myapp.ExampleInstrumentedTest com.owlfly.game.test/androidx.test.runner.AndroidJUnitRunner | tee store-review/instrumentation.txt
+instrument_status=${PIPESTATUS[0]}
+set -e
+# Preserve diagnostic captures on a failed test without treating them as approved screenshots.
+for frame in 00-before-privacy 99-failure; do
+  if adb shell run-as com.owlfly.game test -f "files/store-review/$frame.png"; then
+    adb exec-out run-as com.owlfly.game cat "files/store-review/$frame.png" > "store-review/$frame.png"
+  fi
+done
+test "$instrument_status" -eq 0
 grep -Fq 'OK (2 tests)' store-review/instrumentation.txt
 
 for frame in 01-menu 02-countdown 03-flight 04-restart; do
