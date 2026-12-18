@@ -983,16 +983,13 @@ function pickFrame(frames, t, fps, reducedMotion) {
   return frames[i] || frames[0] || null;
 }
 
-function pickOwlFrame(frames, owl, t, reducedMotion, mode) {
+export function pickOwlFrame(frames, owl, t, reducedMotion, mode) {
   if (!Array.isArray(frames) || frames.length < 3) return null;
-  if (Number.isInteger(owl?.wingFrameIndex)) {
-    return frames[owl.wingFrameIndex] || frames[1];
-  }
-  if (mode === "countdown" && !reducedMotion) {
-    const cycle = [2, 1, 0, 1];
-    return frames[cycle[Math.floor((owl.animT || 0) * 8) % cycle.length]] || frames[1];
-  }
-  return frames[1] || frames[0] || null;
+  // Match the menu's 450 ms, three-pose wing cycle. Flight physics still
+  // responds instantly to flap input; taps no longer reset the visual cycle.
+  const elapsed = Math.max(0, owl?.animT || 0);
+  const index = reducedMotion ? 1 : Math.floor((elapsed + 1e-9) / 0.15) % 3;
+  return [frames[index], frames[1], ...frames].find(isImgReady) || null;
 }
 
 function isImgReady(img) {
