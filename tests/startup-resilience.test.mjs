@@ -53,14 +53,17 @@ test("menu departure immediately disables Fly, ignores unrelated animation event
   try {
     const cls = new Set(["flightReady"]);
     const listeners = new Map(), attrs = new Map();
-    const track = { classList: { contains: k => cls.has(k) }, addEventListener: (k, f) => listeners.set(k,f), removeEventListener: k => listeners.delete(k) };
+    const styles = new Map();
+    const track = { style: { setProperty: (key, value) => styles.set(key, value) }, classList: { contains: k => cls.has(k) }, addEventListener: (k, f) => listeners.set(k,f), removeEventListener: k => listeners.delete(k) };
     const button = { disabled: false, setAttribute: (k,v) => attrs.set(k,v), removeAttribute: k => attrs.delete(k) };
     const menu = Object.create(MenuUI.prototype);
-    menu.el = { classList: { add: k => cls.add(k), remove: k => cls.delete(k) }, querySelector: k => k === "#startBtn" ? button : track };
+    menu.el = { clientWidth: 390, classList: { add: k => cls.add(k), remove: k => cls.delete(k) }, querySelector: k => k === "#startBtn" ? button : track };
     let completed = false;
     const p = menu.beginDeparture();
     p.then(() => { completed = true; });
     assert.equal(button.disabled, true);
+    assert.equal(styles.get("--menu-return-width"), "390px");
+    assert.equal(styles.get("--menu-return-time"), "2000ms");
     assert.equal(attrs.get("aria-busy"), "true");
     assert.equal(menu.beginDeparture(), p);
     listeners.get("animationend")({ target: {}, animationName: "menuOwlReturn" });
@@ -114,4 +117,17 @@ test("failed sprite slots retain their collision profile index", async () => {
   const ctx = { save() {}, restore() {}, fillRect: (...args) => drawn.push(args) };
   drawFallbackHazardBands(ctx, bands, "#8b9fbc");
   assert.deepEqual(drawn, bands.map(b => [b.x, b.y, b.w, b.h]));
+});
+
+test("gameplay and countdown use the menu wing cycle without input resets", async () => {
+  const { pickOwlFrame } = await import("../src/render/renderer.js");
+  const frames = Array.from({length: 3}, (_, i) => ({ i, complete: true, naturalWidth: 160 }));
+  for (const mode of ["playing", "countdown"]) {
+    for (const [animT, index] of [[0,0],[.149,0],[.15,1],[.3,2],[.45,0],[.6,1]]) {
+      assert.equal(pickOwlFrame(frames, { animT, wingFrameIndex: 2 }, 0, false, mode).i, index);
+    }
+  }
+  assert.equal(pickOwlFrame(frames, { animT: .32 }, 0, true, "playing").i, 1);
+  assert.equal(pickOwlFrame([null, frames[1], null], { animT: .32 }, 0, false, "playing").i, 1);
+  assert.match(css, /menuOwlWings \.45s steps\(1,end\) infinite/);
 });
