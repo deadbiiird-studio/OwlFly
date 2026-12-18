@@ -82,6 +82,7 @@ export class MenuUI {
           <div class="row startRow wideRow">
             <button type="button" class="primary big wideBtn" id="startBtn">Fly <span aria-hidden="true">▶</span></button>
           </div>
+          <a class="privacyLink menuPrivacyLink" id="privacyLink" href="./privacy.html">Privacy Policy</a>
         ` : `
           <div class="menuHero"><h1 class="title optionsTitle">Options</h1></div>
           <button type="button" id="optionsBack" class="wideBtn">Back</button>

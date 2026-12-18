@@ -63,6 +63,10 @@ async function main(){
   await until("document.querySelector('.twilightWordmark').complete && document.querySelector('.twilightWordmark').naturalWidth > 0");
   const b=await ev("(()=>{const b=document.querySelector('#startBtn').getBoundingClientRect(); const m=document.querySelector('.twilightWordmark').getBoundingClientRect();return {x:b.x,y:b.y,w:b.width,h:b.height,center:b.x+b.width/2,wordcenter:m.x+m.width/2,wordtop:m.top,wordbottom:m.bottom,buttons:document.querySelectorAll('#menu button').length,scene:getComputedStyle(document.querySelector('#menu')).backgroundImage}})()");
   assert.equal(b.buttons,1);assert.ok(Math.abs(b.center-w/2)<2);assert.ok(Math.abs(b.wordcenter-w/2)<2);assert.ok(b.y+b.h<=h && b.wordtop>=0 && b.wordbottom<=b.y);assert.ok(b.h>=48);assert.match(b.scene,/twilight-scene/);
+
+  const privacy=await ev("(()=>{const a=document.querySelector('#privacyLink'),r=a.getBoundingClientRect(),b=document.querySelector('#startBtn').getBoundingClientRect(); return {href:a.getAttribute('href'),h:r.height,inside:r.top>=0&&r.bottom<=innerHeight&&r.left>=0&&r.right<=innerWidth,overlap:!(r.bottom<=b.top||r.top>=b.bottom||r.right<=b.left||r.left>=b.right),hit:document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===a}})()");
+  assert.equal(privacy.href,'./privacy.html');
+  assert.ok(privacy.h>=44 && privacy.inside && !privacy.overlap && privacy.hit,'privacy link is visible, separate and tappable');
   console.log('PASS viewport',w,h,JSON.stringify(b));
   const owlBounds = "(()=>{const r=document.querySelector('.menuFlightOwl').getBoundingClientRect();return {x:r.x,y:r.y,bottom:r.bottom}})()";
   await until("document.querySelector('.menuFlightOwl').getBoundingClientRect().x > 0");
