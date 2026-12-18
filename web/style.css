@@ -739,7 +739,7 @@ input[type="range"] {
   to { transform: translate3d(calc(100vw + 12px),0,0); }
 }
 @keyframes menuOwlReturn {
-  from { transform: translate3d(calc(100vw + 12px),0,0); }
+  from { transform: translate3d(calc(var(--menu-return-width, 100vw) + 12px),0,0); }
   to { transform: translate3d(calc(0px - var(--owl-size) - 12px),0,0); }
 }
 @keyframes menuOwlWings {
@@ -748,7 +748,7 @@ input[type="range"] {
 }
 #menu.twilightMenu.menuDeparting .menuFlightTrack.flightReady {
   top: auto; bottom: max(10%, env(safe-area-inset-bottom, 0px));
-  animation: menuOwlReturn 1.25s linear both;
+  animation: menuOwlReturn var(--menu-return-time, 2000ms) linear both;
 }
 #menu.menuDeparting .menuFlightOwl { transform: scaleX(-1); }
 #menu.twilightMenu #startBtn[aria-busy="true"] { opacity: .7; cursor: progress; }

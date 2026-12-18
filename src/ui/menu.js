@@ -1,5 +1,7 @@
 import { getTheme, getThemePreview } from "../core/themes.js";
 
+const MENU_DEPARTURE_MS = 2000;
+
 export class MenuUI {
   constructor(rootEl) {
     this.el = rootEl;
@@ -269,7 +271,6 @@ export class MenuUI {
     const track = this.el.querySelector(".menuFlightTrack");
     const button = this.el.querySelector("#startBtn");
     if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
-    this.el.classList.add("menuDeparting");
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     let resolve;
     const promise = new Promise(done => { resolve = done; });
@@ -285,9 +286,13 @@ export class MenuUI {
     this._departure = { promise, finish, button };
     if (!track || !track.classList.contains("flightReady") || reduced) finish();
     else {
+      // Use the actual menu width rather than Safari's changing viewport units.
+      track.style.setProperty("--menu-return-width", this.el.clientWidth + "px");
+      track.style.setProperty("--menu-return-time", MENU_DEPARTURE_MS + "ms");
       track.addEventListener("animationend", onEnd);
+      this.el.classList.add("menuDeparting");
       // A missing/stalled animation event must not require a second tap.
-      timer = setTimeout(finish, 1400);
+      timer = setTimeout(finish, MENU_DEPARTURE_MS + 200);
     }
     return promise;
   }

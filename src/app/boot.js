@@ -732,9 +732,7 @@ hit: audioCandidates("hit.wav"),
     if (settings.muted) return;
 
     audio.play(key, {
-      gain:
-        clamp01((settings?.audio?.master ?? 1) * (settings?.audio?.sfx ?? 1)) *
-        (opts.gain ?? 1),
+      gain: opts.gain ?? 1,
       jitterRate: !!opts.jitterRate,
     });
   }

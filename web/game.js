@@ -500,7 +500,10 @@ class AudioBank {
 
     const gain = clamp01(opts.gain ?? 1);
     const mixTrim = clamp01(this._perSoundTrim(key));
-    const finalGain = clamp01(gain * this._mix.master * this._mix.sfx * mixTrim);
+    // Keep gameplay music in the foreground; apply user gains once, on the buses.
+    const voiceGain = clamp01(gain * mixTrim * 0.25);
+    const finalGain = clamp01(voiceGain * this._mix.master * this._mix.sfx);
+    if (finalGain === 0) return;
 
     // Prefer WebAudio if buffer exists
     if (this._ctx?.state === "running" && this._gainSfx) {
@@ -516,7 +519,7 @@ class AudioBank {
         }
 
         const g = this._ctx.createGain();
-        g.gain.value = finalGain;
+        g.gain.value = voiceGain;
 
         src.connect(g).connect(this._gainSfx);
         this._trackVoice(src);
@@ -538,6 +541,9 @@ class AudioBank {
     try {
       a.currentTime = 0;
       a.volume = finalGain;
+      // Some mobile media implementations ignore element volume. Never let an
+      // unattenuated fallback drown out the score while WebAudio is loading.
+      if (Math.abs(a.volume - finalGain) > 0.02) return;
 
       if (opts.jitterRate) {
         a.playbackRate = 0.95 + Math.random() * 0.1;
@@ -4332,17 +4338,13 @@ function pickFrame(frames, t, fps, reducedMotion) {
   const i = Math.floor(t * fps) % frames.length;
   return frames[i] || frames[0] || null;
 }
-
 function pickOwlFrame(frames, owl, t, reducedMotion, mode) {
   if (!Array.isArray(frames) || frames.length < 3) return null;
-  if (Number.isInteger(owl?.wingFrameIndex)) {
-    return frames[owl.wingFrameIndex] || frames[1];
-  }
-  if (mode === "countdown" && !reducedMotion) {
-    const cycle = [2, 1, 0, 1];
-    return frames[cycle[Math.floor((owl.animT || 0) * 8) % cycle.length]] || frames[1];
-  }
-  return frames[1] || frames[0] || null;
+  // Match the menu's 450 ms, three-pose wing cycle. Flight physics still
+  // responds instantly to flap input; taps no longer reset the visual cycle.
+  const elapsed = Math.max(0, owl?.animT || 0);
+  const index = reducedMotion ? 1 : Math.floor((elapsed + 1e-9) / 0.15) % 3;
+  return [frames[index], frames[1], ...frames].find(isImgReady) || null;
 }
 
 function isImgReady(img) {
@@ -4394,6 +4396,8 @@ function hexToRgb(hex) {
 
 // ===== FILE: src/ui/menu.js =====
 
+
+const MENU_DEPARTURE_MS = 2000;
 class MenuUI {
   constructor(rootEl) {
     this.el = rootEl;
@@ -4663,7 +4667,6 @@ class MenuUI {
     const track = this.el.querySelector(".menuFlightTrack");
     const button = this.el.querySelector("#startBtn");
     if (button) { button.disabled = true; button.setAttribute("aria-busy", "true"); }
-    this.el.classList.add("menuDeparting");
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     let resolve;
     const promise = new Promise(done => { resolve = done; });
@@ -4679,9 +4682,13 @@ class MenuUI {
     this._departure = { promise, finish, button };
     if (!track || !track.classList.contains("flightReady") || reduced) finish();
     else {
+      // Use the actual menu width rather than Safari's changing viewport units.
+      track.style.setProperty("--menu-return-width", this.el.clientWidth + "px");
+      track.style.setProperty("--menu-return-time", MENU_DEPARTURE_MS + "ms");
       track.addEventListener("animationend", onEnd);
+      this.el.classList.add("menuDeparting");
       // A missing/stalled animation event must not require a second tap.
-      timer = setTimeout(finish, 1400);
+      timer = setTimeout(finish, MENU_DEPARTURE_MS + 200);
     }
     return promise;
   }
@@ -5725,9 +5732,7 @@ hit: audioCandidates("hit.wav"),
     if (settings.muted) return;
 
     audio.play(key, {
-      gain:
-        clamp01((settings?.audio?.master ?? 1) * (settings?.audio?.sfx ?? 1)) *
-        (opts.gain ?? 1),
+      gain: opts.gain ?? 1,
       jitterRate: !!opts.jitterRate,
     });
   }

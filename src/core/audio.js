@@ -252,7 +252,10 @@ export class AudioBank {
 
     const gain = clamp01(opts.gain ?? 1);
     const mixTrim = clamp01(this._perSoundTrim(key));
-    const finalGain = clamp01(gain * this._mix.master * this._mix.sfx * mixTrim);
+    // Keep gameplay music in the foreground; apply user gains once, on the buses.
+    const voiceGain = clamp01(gain * mixTrim * 0.25);
+    const finalGain = clamp01(voiceGain * this._mix.master * this._mix.sfx);
+    if (finalGain === 0) return;
 
     // Prefer WebAudio if buffer exists
     if (this._ctx?.state === "running" && this._gainSfx) {
@@ -268,7 +271,7 @@ export class AudioBank {
         }
 
         const g = this._ctx.createGain();
-        g.gain.value = finalGain;
+        g.gain.value = voiceGain;
 
         src.connect(g).connect(this._gainSfx);
         this._trackVoice(src);
@@ -290,6 +293,9 @@ export class AudioBank {
     try {
       a.currentTime = 0;
       a.volume = finalGain;
+      // Some mobile media implementations ignore element volume. Never let an
+      // unattenuated fallback drown out the score while WebAudio is loading.
+      if (Math.abs(a.volume - finalGain) > 0.02) return;
 
       if (opts.jitterRate) {
         a.playbackRate = 0.95 + Math.random() * 0.1;

@@ -83,7 +83,7 @@ test("Sequential splash and decorative menu flight preserve countdown handoff", 
   assert.match(menu, /menuFlightTrack" aria-hidden="true"/);
   assert.match(menu, /beginDeparture\(\)/);
   assert.match(menu, /cancelDeparture\(\)/);
-  assert.match(menu, /setTimeout\(finish, 1400\)/);
+  assert.match(menu, /setTimeout\(finish, MENU_DEPARTURE_MS \+ 200\)/);
   assert.match(boot, /await departure;/);
   assert.doesNotMatch(boot, /Promise\.all\(\[spritesReady, soundReady, departure\]\)/);
   assert.match(boot, /uiMenu\.setFlightActive\(active\)/);
@@ -93,7 +93,7 @@ test("Sequential splash and decorative menu flight preserve countdown handoff", 
   assert.match(style, /brandWordSweep 740ms linear both/);
   assert.match(style, /animation-delay: calc\(550ms \+ var\(--word-index\) \* 740ms\)/);
   assert.match(style, /menuOwlAcross 7s linear infinite/);
-  assert.match(style, /menuOwlReturn 1\.25s linear both/);
+  assert.match(style, /menuOwlReturn var\(--menu-return-time, 2000ms\) linear both/);
   assert.match(style, /scaleX\(-1\)/);
   assert.match(style, /prefers-reduced-motion: reduce/);
   assert.match(read("web/home.html"), /class="homeIntro" aria-hidden="true"/);
