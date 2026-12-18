@@ -156,3 +156,31 @@ test("autoplay rejection releases the intro sound without retries", async () => 
   assert.equal(released, 1);
   assert.equal(cue.play({}), false);
 });
+
+test("gameplay SFX preserve music headroom and apply user gains once in both paths", () => {
+  let voice = null, plays = 0;
+  const media = { paused: true, volume: 1, play() { plays++; } };
+  const src = { playbackRate: {}, connect: gain => gain, start() {} };
+  const bank = Object.create(AudioBank.prototype);
+  Object.assign(bank, {
+    _active: true, _muted: false, _mix: { master: .8, sfx: .6, flap: .75 },
+    _gainSfx: { gain: { value: .6 } }, _gainMaster: { gain: { value: .8 } },
+    _buffers: new Map([["jump", {}]]), _voices: new Set(), _pools: { jump: [media] },
+    _ctx: { state: "running", createBufferSource: () => src,
+      createGain: () => (voice = { gain: {}, connect() {} }) }
+  });
+  bank.play("jump");
+  assert.equal(voice.gain.value, .25 * .75);
+  const expected = voice.gain.value * .8 * .6;
+  bank._ctx.state = "suspended";
+  bank.play("jump");
+  assert.equal(plays, 1);
+  assert.ok(Math.abs(media.volume - expected) < 1e-9);
+  bank._mix.sfx = 0;
+  bank.play("jump");
+  assert.equal(plays, 1);
+  bank._mix.sfx = .6;
+  Object.defineProperty(media, "volume", { get: () => 1, set() {} });
+  bank.play("jump");
+  assert.equal(plays, 1, "ignore media fallback that cannot honor headroom");
+});
