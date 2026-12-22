@@ -42,6 +42,8 @@ npm run test
 npm run eval:gate
 npm run eval:visual
 
+Physics tests include 108 advanced-route flights with 33–67 ms polling jitter
+and quantized public HUD distance, in addition to varied thresholds.
 Physics tests use the actual fixed step, owl, director and real collision
 bands. Vary the flight controller thresholds; confirm a former steady
 middle-flight controller fails all advanced routes, no fixed altitude covers

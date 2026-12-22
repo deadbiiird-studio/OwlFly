@@ -21,7 +21,7 @@ export function journeyFlightTarget(route, distanceM, baseline = 385) {
     if(formation.maneuver==="overpass")return obstacle.safeBottom-55+delta;
     if(formation.maneuver==="ceiling")return (obstacle.safeTop+obstacle.safeBottom)/2+30+delta;
     if(formation.maneuver==="ufo")return obstacle.safeBottom-25+delta;
-    return Math.max(365,Math.min(530,(obstacle.safeTop+obstacle.safeBottom)/2+45+delta));
+    return Math.max(365,Math.min(530,(obstacle.safeTop+obstacle.safeBottom)/2+32+delta));
   }
   return baseline;
 }

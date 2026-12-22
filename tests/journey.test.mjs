@@ -163,3 +163,25 @@ test("a cloudless UFO encounter can be cleared on either side using ordinary fla
     assert.ok(receipt,"no arrival at target "+target);
   }
 });
+
+test("advanced route controller tolerates quantized distance and 33–67 ms input polling jitter",()=>{
+  for(const route of JOURNEY_ROUTES.filter(r=>r.version===2))for(let seed=0;seed<18;seed++){
+    const d=new JourneyDirector(route),owl=new Owl();
+    let previous=owl.y,last=0,next=seed%4,random=seed+1,receipt=null;
+    d.start();owl.flap();
+    for(let step=0;step<2800;step++){
+      if(step===next){
+        const y=owl.y-2; // painted owl offset, as observed in browser QA
+        const target=journeyFlightTarget(route,Math.floor(d.distanceM),385);
+        if(journeyShouldFlap(y,previous,target,(step-last)*GAME.FIXED_DT)){owl.flap();last=step;}
+        previous=y;random=(random*1664525+1013904223)>>>0;next+=2+random%3;
+      }
+      owl.update(GAME.FIXED_DT);d.advance(GAME.FIXED_DT);
+      const c=owl.getCircle();
+      assert.ok(c.cy-c.r>=0&&c.cy+c.r<=GAME.BASE_HEIGHT);
+      assert.ok(d.checkEncounters(c),route.id+" jitter seed "+seed+" at "+d.distanceM);
+      receipt=d.finishIfReady();if(receipt)break;
+    }
+    assert.ok(receipt,route.id+" arrival with jitter seed "+seed);
+  }
+});
