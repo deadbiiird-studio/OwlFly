@@ -56,6 +56,7 @@ async function main(){
  await sleep(600);
  const marks={menu:Date.now()/1000};
  await page.locator('#startBtn').tap();
+ await page.locator('#journeyEndless').tap({timeout:15000});
  await page.waitForFunction(()=>window.__launchCapture.events.includes('Tap to start'),null,{timeout:15000});
  marks.countdown=Date.now()/1000;
  await page.screenshot({path:path.join(shots,'02-countdown.png')});

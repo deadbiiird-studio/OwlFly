@@ -12,6 +12,7 @@ on:
       - "web/**"
       - "src/**"
       - "tooling/build.mjs"
+      - "tooling/prepare-pages.mjs"
 
 permissions:
   contents: read
@@ -44,6 +45,10 @@ jobs:
           for asset in twilight-wordmark twilight-scene twilight-scene-wide twilight-fly; do
             test -s "web/assets/brand/$asset.svg"
           done
+          cp -R web "$RUNNER_TEMP/owlfly-pages-candidate"
+          node tooling/prepare-pages.mjs "$RUNNER_TEMP/owlfly-pages-candidate" "$GITHUB_SHA"
+          test -s "$RUNNER_TEMP/owlfly-pages-candidate/offline-manifest.json"
+          grep -q 'Support without playing' "$RUNNER_TEMP/owlfly-pages-candidate/support.html"
           echo "Candidate verified. Live audit runs after successful main deployment." >> "$GITHUB_STEP_SUMMARY"
 
   audit:

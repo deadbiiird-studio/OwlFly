@@ -67,7 +67,8 @@ function makeObstacle() {
 test("runtime renderer: helper draw calls referenced by renderer.js are defined", () => {
   const rendererPath = path.join(ROOT, "src", "render", "renderer.js");
   const source = fs.readFileSync(rendererPath, "utf8");
-  const declared = new Set([...source.matchAll(/function\s+(draw[A-Z]\w*)\s*\(/g)].map((m) => m[1]));
+  const scenery=fs.readFileSync(path.join(ROOT,"src","render","journeyScenery.js"),"utf8");
+  const declared = new Set([...(source+"\n"+scenery).matchAll(/function\s+(draw[A-Z]\w*)\s*\(/g)].map((m) => m[1]));
   const called = new Set([...source.matchAll(/(?<!\.)\b(draw[A-Z]\w*)\s*\(/g)].map((m) => m[1]));
 
   const missing = [...called].filter((name) => !declared.has(name));

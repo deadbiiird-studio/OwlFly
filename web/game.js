@@ -130,6 +130,339 @@ const STORAGE_KEYS = {
 
 
 
+// ===== FILE: src/core/skyweave.js =====
+
+// The earlier PR #38 authored vocabulary, reconciled onto Journey only.
+// 1-based sprite IDs match the shipped PNGs; size indices select real geometry.
+const SKYWEAVE_CLASSES = Object.freeze(["tiny", "small", "medium", "large", "massive"]);
+const SKYWEAVE_PRESETS = Object.freeze([
+  { buildingH: 190, buildingW: 100, cloudW: 86, cloudH: 72, clouds: 1 },
+  { buildingH: 250, buildingW: 138, cloudW: 112, cloudH: 98, clouds: 1 },
+  { buildingH: 330, buildingW: 180, cloudW: 148, cloudH: 128, clouds: 2 },
+  { buildingH: 410, buildingW: 228, cloudW: 180, cloudH: 148, clouds: 2 },
+  { buildingH: 510, buildingW: 278, cloudW: 218, cloudH: 175, clouds: 3 },
+].map(Object.freeze));
+function skyweaveDescriptor(tuple) {
+  if (tuple.length === 4) return null; // preserve the exact first two route versions
+  const [, , , id, buildingSprite, buildingSize, cloudSprite, cloudSize, drift] = tuple;
+  if (tuple.length !== 9 || !Number.isInteger(buildingSprite) || buildingSprite < 1 || buildingSprite > 13 ||
+      !Number.isInteger(cloudSprite) || cloudSprite < 1 || cloudSprite > 6 ||
+      !SKYWEAVE_PRESETS[buildingSize] || !Number.isInteger(buildingSize) ||
+      !SKYWEAVE_PRESETS[cloudSize] || !Number.isInteger(cloudSize) ||
+      (drift !== null && (!Number.isFinite(drift) || Math.abs(drift) > 46))) {
+    throw new Error("Invalid SkyWeave formation " + id);
+  }
+  return { buildingSprite: buildingSprite - 1, buildingSize, cloudSprite: cloudSprite - 1, cloudSize, drift };
+}
+
+
+// ===== FILE: src/core/journeyCities.js =====
+
+// Bundled original city packs. Art is decorative and never supplies hitboxes.
+const JOURNEY_CITIES = Object.freeze([
+  Object.freeze({id:"sat", name:"San Antonio", region:"Texas", anchor:"Tower of the Americas · River Walk", palette:["#263952","#87655e"], destination:"Downtown vista"}),
+  Object.freeze({id:"sea", name:"Seattle", region:"Washington", anchor:"Space Needle · mountain horizon", palette:["#263c54","#5d7c90"], destination:"Puget Sound vista"}),
+]);
+function getJourneyCity(route) {
+  return JOURNEY_CITIES.find(c=>c.name===route?.region) ?? JOURNEY_CITIES[0];
+}
+
+
+// ===== FILE: src/core/skySync.js =====
+
+// Approximate, manually chosen airport observation; never GPS or a forecast for safety decisions.
+const SKY_SYNC_KEY = "owlfly_sky_v1";
+const SKY_SYNC_STATIONS = Object.freeze([
+  {id:"KSAT",name:"San Antonio, TX"}, {id:"KSEA",name:"Seattle, WA"},
+  {id:"KJFK",name:"New York, NY"}, {id:"KORD",name:"Chicago, IL"},
+  {id:"KSFO",name:"San Francisco, CA"}, {id:"KDFW",name:"Dallas–Fort Worth, TX"},
+  {id:"KHOU",name:"Houston, TX"}, {id:"KAUS",name:"Austin, TX"},
+].map(Object.freeze));
+const SKY_CONDITIONS = Object.freeze(["clear","partly cloudy","overcast","rain","snow","thunderstorm","fog"]);
+const SKY_HOUR=3600000;
+function skyStation(id){return SKY_SYNC_STATIONS.find(s=>s.id===id);}
+function mapSkyObservation(data) {
+  const p=data?.properties, text=String(p?.textDescription??"").toLowerCase();
+  const observed=Date.parse(p?.timestamp);
+  if (!Number.isFinite(observed)) return null;
+  let condition=null;
+  if (/thunder/.test(text)) condition="thunderstorm";
+  else if (/snow|ice pellets|sleet|flurr/.test(text)) condition="snow";
+  else if (/rain|drizzle|showers/.test(text)) condition="rain";
+  else if (/fog|mist|haze/.test(text)) condition="fog";
+  else if (/overcast|mostly cloudy/.test(text)) condition="overcast";
+  else if (/cloud|partly/.test(text)) condition="partly cloudy";
+  else if (/clear|fair|sunny/.test(text)) condition="clear";
+  return condition?{condition,observed}:null;
+}
+function cleanSkyData(raw,now){
+  const station=skyStation(raw?.station)?.id??null;
+  const enabled=raw?.enabled===true&&!!station;
+  const cache=raw?.cache;
+  return {enabled,station:enabled?station:null,allowStale:enabled&&raw.allowStale===true,
+    cache:enabled&&cache?.station===station&&SKY_CONDITIONS.includes(cache.condition)&&
+      Number.isFinite(cache.observed)&&cache.observed<=now+60000&&now-cache.observed<=24*SKY_HOUR?{
+        station,condition:cache.condition,observed:cache.observed
+      }:null};
+}
+function skyDaypart(date=new Date()){
+  const h=date.getHours();return h<6||h>=20?"night":h<8?"dawn":h<18?"day":"dusk";
+}
+class SkySync {
+  constructor({storage,fetcher,now=()=>Date.now(),timeoutMs=5000}={}){
+    this.storage=storage;this.fetcher=fetcher??((...args)=>globalThis.fetch(...args));this.now=now;
+    this.timeoutMs=timeoutMs;this.generation=0;this.pending=null;this.controller=null;this.lastAttempt=-Infinity;this.status="idle";
+    let raw;try{raw=JSON.parse((storage??globalThis.localStorage).getItem(SKY_SYNC_KEY));}catch{}
+    this.data=cleanSkyData(raw,this.now());
+  }
+  save(){try{(this.storage??globalThis.localStorage).setItem(SKY_SYNC_KEY,JSON.stringify(this.data));}catch{}}
+  configure(station, allowStale=false){
+    const enabled=!!skyStation(station);
+    const changed=this.data.station!==station||this.data.enabled!==enabled;
+    if(changed){this.generation++;this.controller?.abort();this.pending=null;this.status="idle";this.lastAttempt=-Infinity;}
+    this.data=cleanSkyData({enabled,station,allowStale,cache:changed?null:this.data.cache},this.now());
+    this.save();
+  }
+  snapshot(){
+    const now=this.now(), data=cleanSkyData(this.data,now);
+    if(this.data.cache&&!data.cache){this.data=data;this.save();}
+    const cache=data.cache,age=cache?Math.max(0,now-cache.observed):Infinity,daypart=skyDaypart(new Date(now));
+    const accepted=cache&&(age<=3*SKY_HOUR||(data.allowStale&&age<=24*SKY_HOUR));
+    return Object.freeze(accepted?{condition:cache.condition,daypart,source:age<=3*SKY_HOUR?"recent":"last known",city:skyStation(data.station).name,observed:cache.observed}
+      :{condition:"clear",daypart,source:"OwlFly sky",city:null,observed:null});
+  }
+  refreshIfNeeded(force=false){
+    if(!this.data.enabled)return Promise.resolve(false);
+    if(this.pending)return this.pending;
+    const now=this.now();
+    if(now-this.lastAttempt<(force?30000:5*60000))return Promise.resolve(false);
+    if(!force&&this.data.cache&&now-this.data.cache.observed<60*60000)return Promise.resolve(false);
+    this.lastAttempt=now;
+    const station=this.data.station, generation=this.generation, controller=new AbortController();
+    this.controller=controller;this.status="loading";
+    const run=(async()=>{
+      let timer;
+      try{
+        const request=(async()=>{
+          const response=await this.fetcher("https://api.weather.gov/stations/"+station+"/observations/latest",{
+            signal:controller.signal,credentials:"omit",referrerPolicy:"no-referrer",headers:{Accept:"application/geo+json"}
+          });
+          if(!response.ok)throw Error("Weather unavailable");
+          return mapSkyObservation(await response.json());
+        })();
+        const observation=await Promise.race([request,new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error("Weather timeout"));},this.timeoutMs);})]);
+        if(generation!==this.generation)return false;
+        if(!observation||observation.observed>this.now()+60000||this.now()-observation.observed>24*SKY_HOUR)throw Error("Invalid observation");
+        this.data.cache={station,...observation};this.status="available";this.save();return true;
+      }catch{if(generation===this.generation)this.status="unavailable";return false;}
+      finally{clearTimeout(timer);if(generation===this.generation){this.pending=null;this.controller=null;}}
+    })();
+    this.pending=run;return run;
+  }
+}
+function describeSky(snapshot) {
+  if (!snapshot || snapshot.source==="OwlFly sky") return "OwlFly sky · "+(snapshot?.daypart??"night");
+  return snapshot.city+" · "+snapshot.condition+" · "+snapshot.source+" ("+new Date(snapshot.observed).toLocaleString()+")";
+}
+
+
+// ===== FILE: src/core/supportResources.js =====
+
+// Public contact details checked against official pages on 2026-12-22.
+// Informational only; no aid is exchanged for playing or shared with OwlFly.
+const OWLFLY_SUPPORT_REVIEWED = "December 22, 2026";
+const OWLFLY_SUPPORT_HTML = `
+  <h2>Support without playing</h2>
+  <p>These US resources are free to read offline once OwlFly is available. Calls and websites still need service or another connected device. Eligibility and availability vary.</p>
+  <article><h3>Food, shelter and bills</h3><p>Ask 211 for local food, housing, utility and other basic-needs referrals. Call <strong>211</strong> from a connected phone or visit <a href="https://211.org/get-help-0" target="_blank" rel="noopener noreferrer">211.org</a>.</p>
+  <p>In Texas: <strong>211</strong> or <strong>877-541-7905</strong>; choose option 1 for local resources. <a href="https://www.211texas.org/contact-2-1-1/" target="_blank" rel="noopener noreferrer">2-1-1 Texas</a>.</p></article>
+  <article><h3>Phone and internet affordability</h3><p>The federal Lifeline program may reduce qualifying household phone or internet costs. It is not an OwlFly benefit or a promise of free service. Learn about eligibility and state application options at <a href="https://www.lifelinesupport.org/how-to-apply/" target="_blank" rel="noopener noreferrer">lifelinesupport.org</a>. Support Center: <strong>800-234-9473</strong>. Texas and Oregon have separate application routes.</p></article>
+  <article><h3>When you have no service</h3><ul><li>Take a screenshot of these contacts or write them down.</li><li>If accessible, ask a public library or community center about guest Wi-Fi, a phone or a local referral.</li><li>Write down your most urgent need and ask 211 which resources are currently available and what documents or hours apply.</li><li>Only share personal documents directly with an official service you trust; this game never asks for them.</li></ul></article>
+  <p>Last checked: ${OWLFLY_SUPPORT_REVIEWED}. OwlFly does not provide money, airtime or guaranteed placement. No account, score, location permission or personal information is required.</p>
+`;
+
+
+// ===== FILE: src/core/journeyRoutes.js =====
+
+
+
+
+// Versioned, deterministic route drafts. Distances are game units, not GPS.
+const JOURNEY_UNITS_PER_M = 20;
+const JOURNEY_ROUTES = Object.freeze([
+  Object.freeze({
+    id: "first-light", version: 1, name: "First Light", region: "San Antonio",
+    distanceM: 120, speed: 245, destination: "Downtown skyline",
+    encounters: Object.freeze([
+      [8, 265, 268, 101], [28, 275, 268, 102],
+      [48, 260, 268, 103], [68, 270, 268, 104],
+    ].map(Object.freeze)),
+  }),
+  Object.freeze({
+    id: "rooftop-rhythm", version: 1, name: "Rooftop Rhythm", region: "San Antonio",
+    distanceM: 180, speed: 245, destination: "Rooftop corridor",
+    encounters: Object.freeze([
+      [8, 265, 250, 201], [28, 285, 250, 202], [48, 255, 250, 203],
+      [68, 280, 250, 204], [88, 255, 250, 205], [108, 275, 250, 206],
+      [128, 265, 250, 207],
+    ].map(Object.freeze)),
+  }),
+  Object.freeze({
+    id: "river-curve", version: 1, name: "The River Curve", region: "San Antonio",
+    distanceM: 240, speed: 245, destination: "Riverfront overlook",
+    encounters: Object.freeze([
+      [8,245,268,301,1,1,2,2,null], [29,315,250,302,3,3,5,0,-42],
+      [50,205,268,303,5,0,1,3,null], [71,250,268,304,7,2,3,1,42],
+      [92,315,250,305,9,4,4,0,null], [113,225,268,306,11,1,6,4,-42],
+      [134,275,268,307,12,2,2,3,null], [155,245,268,308,13,0,5,1,null],
+      [176,265,268,309,4,2,3,2,null],
+    ].map(Object.freeze)),
+  }),
+  Object.freeze({
+    id: "skyweave", version: 1, name: "SkyWeave", region: "San Antonio",
+    distanceM: 300, speed: 245, destination: "Downtown opening",
+    encounters: Object.freeze([
+      [8,245,268,401,1,2,1,1,null], [29,310,246,402,3,4,5,0,-46],
+      [50,200,250,403,5,0,2,4,46], [71,245,268,404,7,1,3,1,null],
+      [92,335,244,405,9,3,4,2,-46], [113,235,260,406,11,2,6,3,null],
+      [134,190,254,407,12,1,1,4,46], [155,245,268,408,13,0,5,1,null],
+      [176,320,246,409,10,4,2,2,-46], [197,220,260,410,6,1,4,3,null],
+      [218,270,268,411,8,2,6,1,42], [239,245,268,412,2,0,3,0,null],
+    ].map(Object.freeze)),
+  }),
+  Object.freeze({
+    id: "above-the-city", version: 1, name: "Above the City", region: "San Antonio",
+    distanceM: 360, speed: 245, destination: "Tower of the Americas vista",
+    encounters: Object.freeze([
+      [8,245,268,501,1,1,2,2,null], [29,335,246,502,3,4,5,0,-46],
+      [50,190,254,503,5,0,1,4,46], [71,245,268,504,7,2,3,1,null],
+      [92,310,246,505,9,3,4,3,-46], [113,210,256,506,11,1,6,4,46],
+      [134,245,268,507,12,0,2,1,null], [155,335,244,508,13,4,5,0,-46],
+      [176,200,252,509,10,1,1,4,46], [197,245,268,510,6,2,4,1,null],
+      [218,320,246,511,8,3,6,3,-46], [239,220,256,512,2,1,2,2,null],
+      [260,290,254,513,4,4,3,0,46], [281,245,268,514,7,0,5,1,null],
+      [302,265,268,515,9,2,1,1,null],
+    ].map(Object.freeze)),
+  }),
+  Object.freeze({
+    id: "sound-crossing", version: 1, name: "Sound Crossing", region: "Seattle",
+    distanceM: 120, speed: 245, destination: "Waterfront overlook",
+    encounters: Object.freeze([
+      [8,245,268,601,2,1,3,2,null], [28,300,268,602,8,3,5,0,-42],
+      [48,220,268,603,6,0,1,3,null], [68,260,268,604,12,2,4,1,42],
+    ].map(Object.freeze)),
+  }),
+  Object.freeze({
+    id: "cloudline", version: 1, name: "Cloudline", region: "Seattle",
+    distanceM: 180, speed: 245, destination: "Mountain horizon",
+    encounters: Object.freeze([
+      [8,245,268,701,1,1,5,2,null], [29,320,246,702,10,4,2,0,-46],
+      [50,210,256,703,5,0,6,4,46], [71,245,268,704,8,2,1,1,null],
+      [92,300,250,705,3,3,4,3,-46], [113,220,268,706,13,1,3,1,null],
+    ].map(Object.freeze)),
+  }),
+  Object.freeze({
+    id: "needle-and-sky", version: 1, name: "Needle and Sky", region: "Seattle",
+    distanceM: 240, speed: 245, destination: "Space Needle vista",
+    encounters: Object.freeze([
+      [8,245,268,801,3,2,2,1,null], [29,335,246,802,13,4,1,0,-46],
+      [50,195,256,803,7,0,6,4,46], [71,245,268,804,11,2,4,1,null],
+      [92,310,246,805,5,3,5,2,-46], [113,210,256,806,12,1,3,4,46],
+      [134,245,268,807,8,0,2,1,null], [155,315,250,808,9,4,4,0,-46],
+      [176,245,268,809,1,1,5,1,null],
+    ].map(Object.freeze)),
+  }),
+]);
+function getRoutePickupTotal(route) { return route.encounters.filter(tuple => skyweaveDescriptor(tuple)?.drift != null).length; }
+function getJourneyRoute(id) {
+  return JOURNEY_ROUTES.find(route => route.id === id) ?? null;
+}
+function validateJourneyRoutes(routes = JOURNEY_ROUTES) {
+  const stages = new Set(), ids = new Set();
+  for (const route of routes) {
+    if (typeof route.id!=="string" || !route.id || stages.has(route.id) || !JOURNEY_CITIES.some(c=>c.name===route.region) || !Number.isFinite(route.distanceM) || route.distanceM <= 0 ||
+        !Number.isFinite(route.speed) || route.speed <= 0 || route.speed > OBSTACLE.SPEED_MAX ||
+        !Number.isInteger(route.version) || route.version < 1 || !route.encounters?.length) throw Error("Invalid route");
+    stages.add(route.id);
+    let prev = -12;
+    for (const tuple of route.encounters) {
+      const [at, top, gap, id] = tuple;
+      if (![at, top, gap, id].every(Number.isInteger) || at < 8 || at-prev < 20 ||
+          top < OBSTACLE.MIN_TOP || gap < OBSTACLE.MIN_GAP || gap > OBSTACLE.MAX_GAP ||
+          top+gap > GAME.BASE_HEIGHT-OBSTACLE.MIN_BOTTOM || ids.has(id)) throw Error("Invalid encounter " + id);
+      skyweaveDescriptor(tuple);
+      ids.add(id); prev=at;
+    }
+    if (route.distanceM-prev < 38) throw Error("Missing safe arrival run-out");
+  }
+  return true;
+}
+validateJourneyRoutes();
+
+
+// ===== FILE: src/core/journeyProgress.js =====
+
+const JOURNEY_STORAGE_KEY = "owlfly_journey_v1";
+
+function cleanJourneyProgress(raw) {
+  const completed = [];
+  // Only accept a consecutive chain of known, version-matched completions.
+  if (raw?.version === 1 && Array.isArray(raw.completed)) {
+    for (const route of JOURNEY_ROUTES) {
+      const record = raw.completed.find(item=>item?.stageId===route.id && item.routeVersion===route.version && item.completed===true);
+      if (!record) break;
+      const total = getRoutePickupTotal(route);
+      const bestDrift = Number.isInteger(record.bestDrift) ? Math.max(0,Math.min(total,record.bestDrift)) : 0;
+      completed.push({stageId:route.id,routeVersion:route.version,completed:true,...(total?{bestDrift}: {})});
+    }
+  }
+  return { version: 1, completed };
+}
+function loadJourneyProgress(storage) {
+  try {
+    return cleanJourneyProgress(JSON.parse((storage ?? globalThis.localStorage).getItem(JOURNEY_STORAGE_KEY)));
+  } catch {
+    return cleanJourneyProgress(null);
+  }
+}
+function getJourneyStages(progress) {
+  const completed = cleanJourneyProgress(progress).completed;
+  return JOURNEY_ROUTES.map((route, index) => ({
+    route, completed: index < completed.length, unlocked: index <= completed.length, bestDrift:completed[index]?.bestDrift ?? 0,
+  }));
+}
+function getJourneyCityRecords(progress) {
+  const stages=getJourneyStages(progress);
+  return JOURNEY_CITIES.map(city=>{
+    const routes=stages.filter(s=>s.route.region===city.name);
+    const complete=routes.filter(s=>s.completed).length;
+    return {city, stages:routes, complete, total:routes.length, stamped:routes.length>0 && complete===routes.length, unlocked:routes.some(s=>s.unlocked)};
+  });
+}
+function recordJourneyCompletion(progress, receipt, storage) {
+  const current = cleanJourneyProgress(progress);
+  const route = getJourneyRoute(receipt?.stageId);
+  if (!route || receipt.completed !== true || receipt.routeVersion !== route.version ||
+      receipt.distanceM !== route.distanceM || receipt.encountersCleared !== route.encounters.length ||
+      !getJourneyStages(current).find(stage => stage.route === route)?.unlocked) {
+    return { progress: current, saved: false, accepted: false };
+  }
+  const total=getRoutePickupTotal(route);
+  const drift=receipt.drift ?? 0;
+  if (!Number.isInteger(drift)||drift<0||drift>total) return {progress:current,saved:false,accepted:false};
+  let record=current.completed.find(item=>item.stageId===route.id);
+  if(!record){record={stageId:route.id,routeVersion:route.version,completed:true};current.completed.push(record);}
+  if(total) record.bestDrift=Math.max(record.bestDrift??0,drift);
+  try {
+    (storage ?? globalThis.localStorage).setItem(JOURNEY_STORAGE_KEY, JSON.stringify(current));
+    return { progress: current, saved: true, accepted: true };
+  } catch {
+    // Keep the unlocked route available for this session even if saving fails.
+    return { progress: current, saved: false, accepted: true };
+  }
+}
+
+
 // ===== FILE: src/core/rng.js =====
 
 class RNG {
@@ -2762,6 +3095,80 @@ class ObstaclePair {
 }
 
 
+// ===== FILE: src/systems/skyweaveObstacle.js =====
+
+
+
+
+// Top edges generated from the committed PNG alpha bands (128 alpha, 2px inset).
+const SKYWEAVE_CLOUD_TOPS = [[0.5571,0.5286,0.4857,0.4714,0.4,0.3762,0.3714,0.3857,0.4238,0.4476,0.519,0.5476],[0.5476,0.4905,0.4381,0.3857,0.3714,0.3714,0.3905,0.4476,0.4524,0.4905,0.5095,0.5571],[0.5571,0.5286,0.4714,0.4,0.3762,0.3667,0.3762,0.4143,0.4333,0.4857,0.5,0.5429],[0.519,0.4571,0.4429,0.3952,0.3857,0.3905,0.4333,0.4381,0.4667,0.5,0.5381],[0.5571,0.4667,0.4476,0.4429,0.3762,0.3619,0.3619,0.3762,0.4238,0.5476,0.5762],[0.4619,0.4429,0.381,0.3667,0.3714,0.3857,0.3952,0.4429,0.4714,0.4857,0.5381,0.5619]];
+const SKYWEAVE_CLOUD_BOTTOMS = [0.6571, 0.6429, 0.6524, 0.6429, 0.681, 0.6571];
+
+// One set of boxes serves both renderer and collision; scenery never participates.
+function skyweaveImage(profile, maxWidth, maxHeight, cx, anchorY) {
+  const scale = Math.min(maxWidth / profile.width, maxHeight / profile.height);
+  const w = profile.width * scale, h = profile.height * scale;
+  return { x: cx - w / 2, y: anchorY - h, w, h };
+}
+function skyweaveTranslate(rect, x) { return { ...rect, x: rect.x + x }; }
+class SkyweaveObstacle {
+  constructor({ topH, gap, formation, atM, id, speed, x }) {
+    this.active = true; this.passed = false; this.x = x;
+    this.journeyAtM = atM; this.journeyId = id; this.speed = speed;
+    this.topH = topH; this.gap = gap; this.formation = formation;
+    const bp = BUILDING_COLLISION_PROFILES[formation.buildingSprite];
+    const cp = CLOUD_COLLISION_PROFILES[formation.cloudSprite];
+    const bs = SKYWEAVE_PRESETS[formation.buildingSize], cs = SKYWEAVE_PRESETS[formation.cloudSize];
+    const roofEdge = Math.min(...bp.bands.map(b => b[2]));
+    const ground = GAME.BASE_HEIGHT - 8;
+    const roofFloor = topH + gap - 60;
+    const maxRoofHeight = (ground - roofFloor) / Math.max(.08, 1 - roofEdge);
+    const image = skyweaveImage(bp, bs.buildingW, Math.min(bs.buildingH, maxRoofHeight), 39, ground);
+    this.building = image;
+    this.buildingBands = bp.bands.map(([x0,x1,edge]) => {
+      const y = image.y + edge * image.h;
+      return { x:image.x + x0*image.w, y, w:(x1-x0)*image.w, h:GAME.BASE_HEIGHT-y };
+    });
+    const offsets = cs.clouds === 1 ? [0] : cs.clouds === 2 ? [-22,22] : [-35,0,35];
+    const visibleBottom = SKYWEAVE_CLOUD_BOTTOMS[formation.cloudSprite];
+    this.clouds = offsets.map((offset, i) => {
+      const box = skyweaveImage(cp, cs.cloudW * (i===0 ? 1 : .91), Math.min(cs.cloudH, topH-8), 39+offset, 0);
+      box.y = topH - visibleBottom*box.h - (i%2)*12;
+      return box;
+    });
+    this.cloudBands = this.clouds.flatMap(box => cp.bands.map(([x0,x1,edge], i) => {
+      const upper = SKYWEAVE_CLOUD_TOPS[formation.cloudSprite][i];
+      return { x:box.x+x0*box.w, y:box.y+upper*box.h, w:(x1-x0)*box.w, h:(edge-upper)*box.h };
+    }));
+    this.safeTop = Math.max(...this.clouds.map(b => b.y+visibleBottom*b.h));
+    this.safeBottom = Math.min(...this.buildingBands.map(b=>b.y));
+  }
+  getRects() {
+    return {
+      top:{ bands:this.cloudBands.map(b=>skyweaveTranslate(b,this.x)), spriteIndex:this.formation.cloudSprite },
+      bottom:{ bands:this.buildingBands.map(b=>skyweaveTranslate(b,this.x)), spriteIndex:this.formation.buildingSprite },
+    };
+  }
+  getSkyweaveGeometry() {
+    return {
+      clouds:this.clouds.map(b=>skyweaveTranslate(b,this.x)), building:skyweaveTranslate(this.building,this.x),
+      cloudSprite:this.formation.cloudSprite, buildingSprite:this.formation.buildingSprite,
+    };
+  }
+  // All visual bounds (not just collision bands) must be outside the pickup corridor.
+  pickupAt(distanceUnits) {
+    if (this.formation.drift === null) return null;
+    const margin = 38, lo = this.safeTop + margin, hi = this.safeBottom - margin;
+    if (hi-lo < 36) return null;
+    const mid = (lo+hi)/2;
+    const amplitude = Math.min(24,(hi-lo)/4);
+    const center = Math.max(lo+amplitude, Math.min(hi-amplitude, mid + this.formation.drift));
+    return { id:this.journeyId, x:this.x+39,
+      y:center+amplitude*Math.sin(distanceUnits/85+this.journeyId), r:10 };
+  }
+}
+
+
 // ===== FILE: src/systems/scoring.js =====
 
 class Scoring {
@@ -3137,6 +3544,119 @@ function clamp(v, min, max) {
 }
 
 
+// ===== FILE: src/systems/journey.js =====
+
+
+
+
+
+
+
+// The same bands used for gameplay collisions determine a full encounter clear.
+function journeyRightEdge(rects) {
+  return Math.max(...[...rects.top.bands, ...rects.bottom.bands].map(b => b.x + b.w));
+}
+class JourneyDirector {
+  constructor(route) {
+    this.route = route;
+    this.reset();
+  }
+
+  reset() {
+    this.status = "ready";
+    this.distanceUnits = 0;
+    this.nextEncounter = 0;
+    this.active = [];
+    this.cleared = new Set();
+    this.collected = new Set();
+  }
+
+  start() {
+    if (this.status === "ready") this.status = "active";
+  }
+
+  advance(dt) {
+    if (this.status !== "active" || !Number.isFinite(dt) || dt <= 0) return;
+    this.distanceUnits = Math.min(this.route.distanceM * JOURNEY_UNITS_PER_M,
+      this.distanceUnits + this.route.speed * dt);
+    while (this.nextEncounter < this.route.encounters.length) {
+      const tuple = this.route.encounters[this.nextEncounter];
+      const [atM, topH, gap, sequenceId] = tuple;
+      if (this.distanceUnits < atM * JOURNEY_UNITS_PER_M) break;
+      const formation = skyweaveDescriptor(tuple);
+      const obstacle = formation
+        ? new SkyweaveObstacle({x:SPAWN.SPAWN_X, topH, gap, formation, atM, id:sequenceId, speed:this.route.speed})
+        : new ObstaclePair();
+      if (!formation) obstacle.spawn({ x: SPAWN.SPAWN_X, topH, gap, sequenceId, speed: this.route.speed });
+      obstacle.journeyAtM = atM;
+      obstacle.journeyId = sequenceId;
+      this.active.push(obstacle);
+      this.nextEncounter++;
+    }
+    for (const obstacle of this.active) {
+      obstacle.x = SPAWN.SPAWN_X - (this.distanceUnits - obstacle.journeyAtM * JOURNEY_UNITS_PER_M);
+    }
+    this.active = this.active.filter(o => !o.passed || journeyRightEdge(o.getRects()) >= -40);
+  }
+
+  checkEncounters(circle) {
+    if (this.status !== "active") return false;
+    const records = this.active.map(o => ({ o, rects: o.getRects() }));
+    // A collision on the same step as a finish always wins.
+    if (records.some(({ rects: { top, bottom } }) =>
+      circleAabbIntersect(circle.cx, circle.cy, circle.r, top) ||
+      circleAabbIntersect(circle.cx, circle.cy, circle.r, bottom))) {
+      this.crash();
+      return false;
+    }
+    for (const { o, rects } of records) {
+      if (!o.passed && journeyRightEdge(rects) < circle.cx - circle.r) {
+        o.passed = true;
+        this.cleared.add(o.journeyId);
+      }
+    }
+    return true;
+  }
+
+  get pickups() {
+    return this.active.filter(o=>!this.collected.has(o.journeyId))
+      .map(o=>o.pickupAt?.(this.distanceUnits)).filter(Boolean);
+  }
+  collectPickups(circle) {
+    if (this.status !== "active") return 0;
+    let count=0;
+    for (const pickup of this.pickups) {
+      if ((circle.cx-pickup.x)**2+(circle.cy-pickup.y)**2 <= (circle.r+pickup.r)**2) {
+        this.collected.add(pickup.id); count++;
+      }
+    }
+    return count;
+  }
+  get pickupTotal() { return this.route.encounters.filter(tuple=>skyweaveDescriptor(tuple)?.drift != null).length; }
+
+  crash() {
+    if (this.status === "active") this.status = "crashed";
+  }
+
+  get distanceM() { return this.distanceUnits / JOURNEY_UNITS_PER_M; }
+  get arrivalX() { return OWL.X + (this.route.distanceM - this.distanceM) * JOURNEY_UNITS_PER_M; }
+  get arrivalVisible() {
+    return this.cleared.size === this.route.encounters.length && this.route.distanceM - this.distanceM <= 12;
+  }
+
+  finishIfReady() {
+    if (this.status !== "active" || this.distanceM < this.route.distanceM ||
+        this.cleared.size !== this.route.encounters.length) return null;
+    this.status = "completed";
+    return {
+      stageId: this.route.id, routeVersion: this.route.version,
+      distanceM: this.route.distanceM, encountersCleared: this.cleared.size, completed: true,
+      drift: this.collected.size,
+    };
+  }
+}
+
+
 // ===== FILE: src/render/environmentGeometry.js =====
 
 // Atmosphere City A1/A3 + Living City B1 — pure visual geometry for non-collision city depth.
@@ -3349,6 +3869,92 @@ function lerp(a, b, t) {
 }
 
 
+// ===== FILE: src/render/journeyScenery.js =====
+
+// Original stylized vector scenery, designed for OwlFly's 480×800 world.
+// Landmark silhouettes are visual references, not surveyed maps or hazards.
+function journeyPolygon(ctx, points, color){
+  ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(...points[0]);
+  for(const p of points.slice(1))ctx.lineTo(...p);ctx.closePath();ctx.fill();
+}
+function drawJourneyCity(ctx, city, distance=0, postcard=false){
+  if(!city)return;
+  ctx.save();
+  const drift=postcard?0:Math.sin(distance/160)*14;
+  ctx.translate(drift,0);
+  const base=744;
+  ctx.globalAlpha=postcard?1:.67;
+  if(city.id==="sea"){
+    journeyPolygon(ctx,[[-30,680],[40,600],[100,635],[199,511],[218,526],[245,557],[265,545],[360,646],[510,620],[510,744],[-30,744]],"#58748d");
+    journeyPolygon(ctx,[[164,554],[199,511],[218,526],[245,557],[218,550],[202,539],[191,549]],"#acbac9");
+  }else{
+    journeyPolygon(ctx,[[-30,690],[90,648],[160,670],[265,632],[390,674],[520,652],[520,744],[-30,744]],"#59435c");
+  }
+  const houses=city.id==="sea"?[[0,44,74],[54,34,105],[96,52,84],[160,40,125],[300,48,98],[357,25,150],[390,60,109],[457,45,82]]:
+    [[0,38,69],[47,42,89],[98,31,115],[138,58,74],[195,29,98],[312,40,125],[365,62,82],[436,54,69]];
+  ctx.fillStyle=city.id==="sea"?"#2c455d":"#46364a";
+  for(const [x,w,h] of houses){ctx.fillRect(x,base-h,w,h);ctx.fillRect(x+w*.24,base-h-8,w*.52,8);}
+  ctx.fillStyle="#d3a871";ctx.globalAlpha=postcard?.72:.46;
+  for(const [x,w,h] of houses)for(let yy=base-h+16;yy<base-12;yy+=19)for(let xx=x+8;xx<x+w-4;xx+=13)if((xx+yy)%5<3)ctx.fillRect(xx,yy,4,6);
+  ctx.globalAlpha=postcard?1:.78;
+  if(city.id==="sea"){
+    // Narrow legs, broad saucer and antenna: Space Needle-inspired.
+    journeyPolygon(ctx,[[233,744],[249,594],[258,594],[251,744]],"#374056");
+    journeyPolygon(ctx,[[284,744],[266,594],[258,594],[271,744]],"#374056");
+    ctx.fillStyle="#566075";ctx.fillRect(255,584,11,160);
+    ctx.fillStyle="#c8b597";ctx.beginPath();ctx.ellipse(260,583,43,9,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#39485e";ctx.beginPath();ctx.ellipse(260,594,36,7,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#f1d9a9";ctx.fillRect(258,555,4,23);
+    ctx.fillStyle="#4b7288";ctx.fillRect(-25,base,550,56);
+    ctx.fillStyle="#93b4c2";for(let i=0;i<6;i++)ctx.fillRect(32+i*79,759+i%2*14,48,2);
+  }else{
+    // Tower of the Americas-inspired shaft, observation deck and aerial.
+    ctx.fillStyle="#765b61";ctx.fillRect(257,565,13,179);
+    ctx.fillStyle="#ddac7e";ctx.beginPath();ctx.ellipse(263,563,31,7,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle="#503f53";ctx.fillRect(239,565,48,11);
+    ctx.fillStyle="#c7a6a1";ctx.fillRect(260,533,5,24);
+    ctx.fillStyle="#273f54";ctx.fillRect(-25,base,550,56);
+    journeyPolygon(ctx,[[-25,772],[90,753],[168,758],[250,783],[338,759],[510,767],[510,795],[338,783],[250,799],[162,777],[90,770],[-25,786]],"#577f8a");
+    ctx.strokeStyle="#b59175";ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(92,754);ctx.quadraticCurveTo(150,727,210,765);ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawCityPostcard(canvas,city){
+  const ctx=canvas?.getContext?.("2d");if(!ctx)return;
+  ctx.save();ctx.scale(canvas.width/480,canvas.height/300);ctx.translate(0,-500);
+  const sky=ctx.createLinearGradient(0,500,0,800);
+  sky.addColorStop(0,city.palette[0]);sky.addColorStop(1,city.palette[1]);
+  ctx.fillStyle=sky;ctx.fillRect(0,500,480,300);drawJourneyCity(ctx,city,0,true);ctx.restore();
+}
+function journeyWeatherTheme(theme, snapshot){
+  if(!snapshot)return theme;
+  const palettes={
+    night:["#08172e","#182a46","#40374c"], dawn:["#304f75","#7d8da8","#c78e79"],
+    day:["#467ba0","#80a8bf","#bbc4c8"], dusk:["#323763","#75598a","#d09a8c"],
+  };
+  const bad=["overcast","rain","snow","thunderstorm","fog"].includes(snapshot.condition);
+  const values=bad?(snapshot.daypart==="night"?["#111a30","#25364d","#455869"]:["#52667c","#778b99","#b2b8c1"]):palettes[snapshot.daypart]??palettes.night;
+  return {...theme,sky:{...theme.sky,top:values[0],mid:values[1],bottom:values[2]},stars:{...theme.stars,enabled:snapshot.daypart==="night"&&!bad},clouds:{...theme.clouds,alpha:snapshot.condition==="partly cloudy"?.22:bad?.2:.10}};
+}
+function drawJourneyWeather(ctx,snapshot,t,reducedMotion){
+  if(!snapshot)return;
+  const kind=snapshot.condition;
+  if(kind==="fog"){
+    ctx.save();const mist=ctx.createLinearGradient(0,450,0,740);mist.addColorStop(0,"rgba(180,205,220,0)");mist.addColorStop(1,"rgba(180,205,220,.22)");ctx.fillStyle=mist;ctx.fillRect(0,450,480,290);ctx.restore();
+  }
+  if(reducedMotion||!["rain","snow","thunderstorm"].includes(kind))return;
+  ctx.save();ctx.globalAlpha=kind==="snow"?.42:.28;ctx.strokeStyle="#d6e6f4";ctx.fillStyle="#e4ecf5";ctx.lineWidth=1.25;
+  const snow=kind==="snow";
+  for(let i=0;i<(snow?24:38);i++){
+    const x=((i*97+Math.sin(i)*19+(snow?t*6:t*20))%480+480)%480;
+    const y=(i*137+t*(snow?30:260))%800;
+    if(snow){ctx.beginPath();ctx.arc(x,y,1.5+i%3*.4,0,Math.PI*2);ctx.fill();}
+    else{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x-5,y+18);ctx.stroke();}
+  }
+  ctx.restore();
+}
+
+
 // ===== FILE: src/render/renderer.js =====
 
 const VISION_OBSTACLE_SCALE = {
@@ -3430,7 +4036,7 @@ class Renderer {
     if (!ctx) return;
 
     const reducedMotion = !!settings?.reducedMotion;
-    if (!reducedMotion && mode !== "crash" && !paused) {
+    if (!reducedMotion && mode !== "crash" && mode !== "arrival" && !paused) {
       this._time += 1 / 60;
     }
 
@@ -3445,15 +4051,38 @@ class Renderer {
     ctx.scale(sx, sy);
     ctx.imageSmoothingEnabled = true;
 
-    drawSky(ctx, t, theme);
-    drawAmbientClouds(ctx, t, theme);
+    const skyTheme=state.journey ? journeyWeatherTheme(theme,state.skySnapshot) : theme;
+    drawSky(ctx, t, skyTheme);
+    drawAmbientClouds(ctx, t, skyTheme);
     drawFarGlow(ctx, theme);
     drawCityDepthLayers(ctx, t, theme, reducedMotion);
     drawGround(ctx, t, theme);
+    if(state.journey){
+      drawJourneyCity(ctx,getJourneyCity(state.journey.route),state.journey.distanceM);
+      drawJourneyWeather(ctx,state.skySnapshot,t,reducedMotion);
+    }
+    if (mode === "playing" && state.journey?.arrivalVisible) {
+      const x = state.journey.arrivalX;
+      ctx.save();
+      ctx.strokeStyle = "#ffe49c";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 10]);
+      ctx.beginPath();
+      ctx.moveTo(x, 110);
+      ctx.lineTo(x, GAME.BASE_HEIGHT - 55);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#ffe49c";
+      ctx.font = "bold 15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("ARRIVAL", x, 100);
+      ctx.restore();
+    }
 
     for (const obstacle of spawner.active) {
       if (!obstacle?.active) continue;
-      drawObstaclePair(ctx, obstacle, this.obstacleSprites, t, reducedMotion, theme);
+      if(obstacle.getSkyweaveGeometry) drawSkyweaveHazard(ctx,obstacle,this.obstacleSprites,theme);
+      else drawObstaclePair(ctx, obstacle, this.obstacleSprites, t, reducedMotion, theme);
       if ((mode === "playing" || mode === "crash") && !reducedMotion && !this.debugCollision) {
         drawCloudTailDip(ctx, obstacle, owl, theme);
       }
@@ -3461,6 +4090,13 @@ class Renderer {
 
     if (Array.isArray(rewards) && rewards.length) {
       drawRewards(ctx, rewards, this.rewardSprite, t, reducedMotion, theme, playPhase);
+    }
+
+    for(const pickup of state.journey?.pickups ?? []) {
+      ctx.save();ctx.translate(pickup.x,pickup.y);
+      ctx.strokeStyle="#071427";ctx.lineWidth=4;ctx.fillStyle="#fff0b1";
+      ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(7,0);ctx.lineTo(0,11);ctx.lineTo(-7,0);ctx.closePath();ctx.stroke();ctx.fill();
+      ctx.fillStyle="#ffe1a1";ctx.fillRect(-1,-15,2,5);ctx.restore();
     }
 
     const owlFrames = playPhase === "glide" ? this.glideOwlFrames : this.owlFrames;
@@ -3588,6 +4224,15 @@ function drawCloudTailDip(ctx, obstacle, owl, theme) {
   ctx.closePath();
   ctx.fill();
   ctx.restore();
+}
+
+function drawSkyweaveHazard(ctx,obstacle,sprites,theme){
+  const g=obstacle.getSkyweaveGeometry(),rects=obstacle.getRects();
+  const cloud=sprites.clouds[g.cloudSprite],building=sprites.buildings[g.buildingSprite];
+  if(isImgReady(cloud)) for(const b of g.clouds)ctx.drawImage(cloud,b.x,b.y,b.w,b.h);
+  else drawFallbackHazardBands(ctx,rects.top.bands,"#8b9fbc");
+  if(isImgReady(building))ctx.drawImage(building,g.building.x,g.building.y,g.building.w,g.building.h);
+  else drawFallbackHazardBands(ctx,rects.bottom.bands,theme?.ground?.silhouette||"#261724");
 }
 
 function drawObstaclePair(ctx, obstacle, sprites, t, reducedMotion, theme) {
@@ -4806,18 +5451,24 @@ class HudUI {
     this._onToggleMute = null;
   }
 
-  show({ muted = false, best = 0, onToggleMute, onMenu } = {}) {
+  show({ muted = false, best = 0, journey = null, pickupTotal = 0, skyLabel = "", onToggleMute, onMenu } = {}) {
     clearTimeout(this._toastTimer);
     this._onToggleMute = onToggleMute || null;
 
     this.el.classList.remove("hidden");
     this.el.innerHTML = `
       <div class="hudBar">
-        <div class="hudScore">
+        ${journey ? `<div class="journeyHud">
+          <strong>${journey.name}</strong>
+          <progress id="journeyProgress" aria-label="Route progress" max="${journey.distanceM}" value="0"></progress>
+          <span id="journeyDistance">0 / ${journey.distanceM} m</span>
+          ${pickupTotal ? `<span id="journeyDrift">◇ 0 / ${pickupTotal}</span>` : ""}
+          ${skyLabel ? `<small class="journeySkyLabel">${skyLabel}</small>` : ""}
+        </div>` : `<div class="hudScore">
           <span class="hudLabel">Score</span>
           <strong class="scorePill" id="scorePill">0</strong>
           <span class="hudLabel" id="bestScore" aria-label="Best score">Best ${best}</span>
-        </div>
+        </div>`}
 
         <div class="hudActions">
           <button type="button" class="hudIconBtn hudHomeBtn" id="flightMenuBtn" aria-label="Return to menu">
@@ -4841,6 +5492,22 @@ class HudUI {
 
     this._muteBtn?.addEventListener("click", () => this._onToggleMute?.());
     this.el.querySelector("#flightMenuBtn")?.addEventListener("click", () => onMenu?.());
+  }
+
+  setJourneyProgress(distance, target) {
+    const progress = this.el.querySelector("#journeyProgress");
+    const label = this.el.querySelector("#journeyDistance");
+    if (!progress || !label) return;
+    const whole = Math.min(target, Math.floor(distance));
+    if (progress.value !== whole) {
+      progress.value = whole;
+      label.textContent = `${whole} / ${target} m`;
+    }
+  }
+
+  setJourneyDrift(count,total) {
+    const label=this.el.querySelector("#journeyDrift");
+    if(label)label.textContent=`◇ ${count} / ${total}`;
   }
 
   setScore(score) {
@@ -4990,7 +5657,100 @@ class GameOverUI {
   }
 }
 
+// ===== FILE: src/ui/journey.js =====
+
+class JourneyUI {
+  constructor(root) { this.el=root; this.view="hidden"; this.hide(); }
+  hide() {
+    if(this.el.contains(document.activeElement))document.activeElement.blur();
+    this.el.classList.add("hidden");this.el.innerHTML="";this.view="hidden";
+  }
+  present(markup,action,view="selection"){
+    this.view=view;
+    this.el.innerHTML='<section class="journeyPanelInner panel" aria-label="'+(view==="arrival"?"Arrival":"OwlFly "+view)+'">'+markup+'</section>';
+    this.el.classList.remove("hidden");
+    for(const button of this.el.querySelectorAll("button:not(:disabled)")){
+      const activate=()=>action(button.dataset.action);
+      button.addEventListener("click",activate);
+      button.addEventListener("keydown",event=>{
+        if(event.code!=="Enter"&&event.code!=="Space")return;
+        event.preventDefault();event.stopPropagation();if(!event.repeat)activate();
+      });
+    }
+    for(const control of this.el.querySelectorAll("input,select"))control.addEventListener("keydown",e=>e.stopPropagation());
+  }
+  showSelection(stages,city,action){
+    const current=stages.filter(s=>s.route.region===city.name);
+    this.present(`
+      <h2>Choose your flight</h2>
+      <div class="journeyNav"><button type="button" data-action="atlas" id="journeyAtlas">Cities</button><button type="button" data-action="sky" id="journeySky">Sky settings</button><button type="button" data-action="support" id="journeySupport">Support</button></div>
+      <button type="button" class="primary journeyChoice" id="journeyEndless" data-action="endless">Endless Flight <small>Fly for your best score</small></button>
+      <canvas class="cityPostcard" width="480" height="270" aria-label="${city.name} illustrated skyline"></canvas>
+      <h3>Journey · ${city.name}</h3>
+      ${current.map(({route,unlocked,completed,bestDrift})=>`
+        <button type="button" class="journeyChoice" id="journeyStage${stages.findIndex(s=>s.route===route)+1}" data-action="${route.id}" ${unlocked?"":"disabled"}>
+          ${route.name} <small>${route.distanceM} m · ${completed?"Completed":unlocked?"Ready to fly":"Locked"}${completed&&getRoutePickupTotal(route)? " · ◇ "+bestDrift+"/"+getRoutePickupTotal(route):""}</small>
+        </button>`).join("")}
+      <button type="button" data-action="home">Back</button>
+    `,action);
+    drawCityPostcard(this.el.querySelector("canvas"),city);
+  }
+  showAtlas(records,action){
+    this.present(`
+      <h2>Flight atlas</h2>
+      <p>City stamps: ${records.filter(r=>r.stamped).length} / ${records.length}</p>
+      ${records.map(({city,complete,total,stamped,unlocked})=>`<article class="cityRecord">
+        <canvas class="cityPostcard" width="480" height="270" data-city="${city.id}" aria-label="${city.name} illustrated skyline"></canvas>
+        <h3>${city.name}, ${city.region}</h3><p>${complete} / ${total} routes · ${stamped?"City stamp earned":unlocked?"Open":"Locked"}</p>
+        <button type="button" data-action="city:${city.id}" ${unlocked?"":"disabled"}>${unlocked?"Explore routes":"Complete previous chapter"}</button>
+      </article>`).join("")}
+      <button type="button" data-action="selection">Back</button>
+    `,action,"atlas");
+    for(const r of records)drawCityPostcard(this.el.querySelector('[data-city="'+r.city.id+'"]'),r.city);
+  }
+  showSky(sync,action){
+    const current=sync.snapshot();
+    this.present(`
+      <h2>SkySync</h2>
+      <p>Optional area weather from US National Weather Service airport observations. It changes the atmosphere only—not the route or difficulty. No GPS or account is used.</p>
+      <label for="skyStation">Choose your local sky</label>
+      <select id="skyStation"><option value="">OwlFly sky (offline default)</option>${SKY_SYNC_STATIONS.map(s=>`<option value="${s.id}" ${sync.data.station===s.id?"selected":""}>${s.name}</option>`).join("")}</select>
+      <label class="skyCheck"><input id="skyStale" type="checkbox" ${sync.data.allowStale?"checked":""}> Allow last-known sky up to 24 hours old</label>
+      <p id="skyStatus" role="status">${sync.status==="loading"?"Refreshing… ":sync.status==="unavailable"?"Weather unavailable; using available fallback. ":""}${describeSky(current)}</p>
+      <p>Choosing a city and applying sends the airport station and ordinary connection information to the NWS. Turning off clears the saved station and weather. Changes apply to the next attempt.</p>
+      <button type="button" class="primary" data-action="apply-sky" id="skyApply" ${sync.status==="loading"?"disabled":""}>Apply / refresh</button>
+      <button type="button" data-action="selection">Back</button>
+    `,id=>id==="apply-sky"?action(id,this.el.querySelector("#skyStation").value,this.el.querySelector("#skyStale").checked):action(id),"sky");
+  }
+  showSupport(action){
+    this.present(OWLFLY_SUPPORT_HTML+'<button type="button" data-action="selection">Back</button>',action,"support");
+  }
+  showArrival(route,next,saved,action,receipt,cityStamped){
+    const city=getJourneyCity(route);
+    const total=getRoutePickupTotal(route);
+    this.present(`
+      <canvas class="cityPostcard" width="480" height="270" aria-label="${city.name} illustrated skyline"></canvas>
+      <h2 id="journeyArrival">Arrival reached</h2>
+      <p>${route.destination??city.destination} · ${route.name} · ${route.distanceM} m completed</p>
+      ${total?`<p>◇ Drift collected: ${receipt?.drift??0} / ${total} (optional)</p>`:""}
+      ${cityStamped?`<p><strong>${city.name} city stamp earned</strong></p>`:""}
+      ${next?`<button type="button" class="primary" data-action="${next.id}">Continue to ${next.name}</button>`:"<p>All available routes completed.</p>"}
+      ${saved?"":'<p role="status">Progress is available this session but could not be saved.</p>'}
+      <button type="button" data-action="${route.id}">Fly this route again</button>
+      <button type="button" data-action="atlas">Flight atlas</button>
+      <button type="button" data-action="selection">Choose flight</button>
+    `,action,"arrival");
+    drawCityPostcard(this.el.querySelector("canvas"),city);
+  }
+}
+
+
 // ===== FILE: src/app/boot.js =====
+
+
+
+
+
 
 
 
@@ -5095,7 +5855,7 @@ async function configureServiceWorker() {
   // Capacitor uses bundled assets, not the public website's worker.
   if (window.Capacitor?.isNativePlatform?.() || location.protocol === "capacitor:") return;
 
-  if (isLocalDev()) {
+  if (isLocalDev() && !document.querySelector('meta[name="owlfly-release"]')) {
     // Only remove OwlFly's own development worker, not all origin data.
     const own = new URL("./sw.js", location.href).href;
     const regs = await navigator.serviceWorker.getRegistrations();
@@ -5104,8 +5864,8 @@ async function configureServiceWorker() {
     return;
   }
 
-  // The worker has no fetch handler: network navigation and the deployment's
-  // revisioned script/CSS URLs stay authoritative. Never force a mid-run reload.
+  // The prepared Pages worker is network-first and only falls back to a
+  // complete, hash-verified release. Never force a mid-run reload.
   const registration = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
   await registration.update();
 }
@@ -5317,6 +6077,10 @@ hit: audioCandidates("hit.wav"),
   const uiMenu = new MenuUI(menuEl);
   const uiHud = new HudUI(hudEl);
   const uiOver = new GameOverUI(gameOverEl);
+  const uiJourney = new JourneyUI(ensureUi("journeyPanel"));
+  let journeyProgress = loadJourneyProgress();
+  const skySync = new SkySync();
+  let selectedJourneyCity = null;
 
   const state = {
     mode: "intro",
@@ -5336,6 +6100,7 @@ hit: audioCandidates("hit.wav"),
     rewards: [],
     owl,
     spawner,
+    journey: null,
     scoring,
     difficulty,
     settings,
@@ -5574,7 +6339,7 @@ hit: audioCandidates("hit.wav"),
   let startingGame = false;
 
   async function startGame() {
-    if (!foreground || needsResume || startingGame || state.mode === "intro" || state.mode === "playing" || state.mode === "ready") return;
+    if (!foreground || needsResume || startingGame || state.mode !== "menu") return;
     const startEpoch = activityEpoch;
 
     // Claim the tap synchronously, with visible feedback. Asset decoding and
@@ -5589,12 +6354,65 @@ hit: audioCandidates("hit.wav"),
     }
 
     if (!foreground || startEpoch !== activityEpoch) return;
+    showFlightSelection();
+  }
+
+  function showFlightSelection(cityId) {
+    state.journey = null;
+    state.spawner = spawner;
+    spawner.reset();
+    state.mode = "selection";
+    input.requireFreshPress();
+    uiMenu.hide();
+    uiHud.hide();
+    uiOver.hide();
+    const stages=getJourneyStages(journeyProgress);
+    const cities=getJourneyCityRecords(journeyProgress);
+    if(cityId&&cities.some(r=>r.city.id===cityId&&r.unlocked))selectedJourneyCity=cityId;
+    const preferred=stages.find(s=>s.unlocked&&!s.completed)?.route;
+    const city=JOURNEY_CITIES.find(c=>c.id===selectedJourneyCity)??getJourneyCity(preferred);
+    uiJourney.showSelection(stages,city,chooseFlight);
+    void skySync.refreshIfNeeded();
+    applyMusicState();
+  }
+
+  function chooseFlight(id) {
+    if (!foreground || needsResume || !["selection", "arrival"].includes(state.mode)) return;
+    if (id === "home") return toMenu();
+    if (id === "selection") return showFlightSelection();
+    if (id === "atlas" || id==="sky" || id==="support" || id.startsWith("city:")) {
+      state.mode="selection";
+      state.journey=null;state.spawner=spawner;spawner.reset();
+      input.requireFreshPress();
+      if(id==="atlas")return uiJourney.showAtlas(getJourneyCityRecords(journeyProgress),chooseFlight);
+      if(id==="support")return uiJourney.showSupport(chooseFlight);
+      if(id.startsWith("city:"))return showFlightSelection(id.slice(5));
+      return showSkySettings();
+    }
+    const stage = getJourneyStages(journeyProgress).find(item => item.route.id === id && item.unlocked);
+    if (id !== "endless" && !stage) return;
+    state.journey = stage ? new JourneyDirector(stage.route) : null;
+    if(stage)selectedJourneyCity=getJourneyCity(stage.route).id;
+    state.spawner = state.journey ?? spawner;
     beginReady(false);
+    void prime().catch(error => console.warn("Audio activation deferred:", error));
+  }
+
+  function showSkySettings() {
+    uiJourney.showSky(skySync,(id,station,stale)=>{
+      if(id!=="apply-sky")return chooseFlight(id);
+      skySync.configure(station,stale);
+      const refresh=skySync.refreshIfNeeded(true);
+      showSkySettings();
+      void refresh.then(()=>{if(state.mode==="selection"&&uiJourney.view==="sky")showSkySettings();});
+    });
   }
 
   function beginReady(automatic) {
     input.requireFreshPress();
     hardResetRun();
+    state.journey?.reset();
+    state.skySnapshot=state.journey?skySync.snapshot():null;
     scoring.reset();
     state.goTimer = 0;
     state.mode = "ready";
@@ -5607,11 +6425,15 @@ hit: audioCandidates("hit.wav"),
 
     uiMenu.hide();
     uiOver.hide();
+    uiJourney.hide();
 
     uiHud.show({
       muted: settings.muted,
       onToggleMute: () => toggleMute(),
       best: scoring.best,
+      journey: state.journey?.route,
+      pickupTotal:state.journey?.pickupTotal??0,
+      skyLabel:state.skySnapshot ? state.skySnapshot.condition+" · "+state.skySnapshot.source : "",
       onMenu: () => toMenu(),
     });
     uiHud.setScore(0);
@@ -5624,6 +6446,9 @@ hit: audioCandidates("hit.wav"),
   function toMenu(optionsOnly = false) {
     menuOptions = optionsOnly;
     state.mode = "menu";
+    state.journey = null;
+    state.spawner = spawner;
+    uiJourney.hide();
     needsResume = false;
     resumePanel.classList.add("hidden");
     loop.setPaused(false);
@@ -5852,10 +6677,13 @@ hit: audioCandidates("hit.wav"),
     // One authoritative collision and score receipt per run.
     if (!owl.alive) return;
     owl.kill();
-    scoring.onCrash();
+    if (state.journey) {
+      state.journey.crash();
+    } else {
+      scoring.onCrash();
+      handleProgress({ type: "run_end", score: scoring.score });
+    }
     playSfx("hit", { gain: 1.0 });
-
-    handleProgress({ type: "run_end", score: scoring.score });
 
     if (profileDirty) {
       saveProfile(profile);
@@ -5875,7 +6703,7 @@ hit: audioCandidates("hit.wav"),
   function performFlap() {
     owl.flap();
     playSfx("jump", { gain: 1.0, jitterRate: true });
-    handleProgress({ type: "flap" });
+    if (!state.journey) handleProgress({ type: "flap" });
   }
 
   function step(dt) {
@@ -5916,6 +6744,7 @@ hit: audioCandidates("hit.wav"),
       }
       if (input.consumeJump()) {
         state.mode = "playing";
+        state.journey?.start();
         state.goTimer = 0.45;
         state.invulnTimer = Math.max(state.invulnTimer, 0.35);
         applyMusicState();
@@ -5933,6 +6762,7 @@ hit: audioCandidates("hit.wav"),
     }
 
     if (state.paused || !owl.alive) return;
+    if (state.journey) { stepJourney(dt); return; }
 
     if (input.consumeFlap(dt)) {
       performFlap();
@@ -6010,6 +6840,48 @@ hit: audioCandidates("hit.wav"),
         handleProgress({ type: "score", score: scoring.score });
       }
     }
+  }
+
+  function stepJourney(dt) {
+    if (dt <= 0) return;
+    if (input.consumeFlap(dt)) performFlap();
+    state.goTimer = Math.max(0, state.goTimer - dt);
+    owl.update(dt);
+    const journey = state.journey;
+    journey.advance(dt);
+    let circle = owl.getCircle();
+    if (circle.cy + circle.r > GAME.BASE_HEIGHT) {
+      crash();
+      return;
+    }
+    if (circle.cy - circle.r < 0) {
+      owl.y = circle.r + 2;
+      owl.vy = Math.max(0, owl.vy * 0.25);
+      circle = owl.getCircle();
+    }
+    if (!journey.checkEncounters(circle)) {
+      crash();
+      return;
+    }
+    if(journey.collectPickups(circle)){
+      uiHud.setJourneyDrift(journey.collected.size,journey.pickupTotal);
+      playSfx("score",{gain:1.0});
+    }
+    uiHud.setJourneyProgress(journey.distanceM, journey.route.distanceM);
+    const receipt = journey.finishIfReady();
+    if (!receipt) return;
+    const result = recordJourneyCompletion(journeyProgress, receipt);
+    journeyProgress = result.progress;
+    state.mode = "arrival";
+    state.goTimer = 0;
+    input.requireFreshPress();
+    applyMusicState();
+    uiHud.hide();
+    const stages = getJourneyStages(journeyProgress);
+    const next = stages[stages.findIndex(item => item.route.id === receipt.stageId) + 1];
+    const city=getJourneyCity(journey.route);
+    const stamped=getJourneyCityRecords(journeyProgress).find(r=>r.city.id===city.id)?.stamped;
+    uiJourney.showArrival(journey.route,next?.unlocked?next.route:null,result.saved,chooseFlight,receipt,stamped);
   }
 
   function render() {

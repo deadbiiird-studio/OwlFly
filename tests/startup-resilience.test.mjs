@@ -7,16 +7,16 @@ import { MenuUI } from "../src/ui/menu.js";
 const boot = readFileSync(new URL("../src/app/boot.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
 
-test("one Fly tap enters one ready state even when audio activation never settles", async () => {
+test("one Fly tap opens one flight selection even when audio activation never settles", async () => {
   // Execute the actual startGame function with controlled lifecycle dependencies.
-  const body = boot.slice(boot.indexOf("  let startingGame = false;"), boot.indexOf("  function beginReady("));
+  const body = boot.slice(boot.indexOf("  let startingGame = false;"), boot.indexOf("  function showFlightSelection("));
   assert.ok(body.includes("async function startGame()"));
   let release, departures = 0, readyEntries = 0, primes = 0;
   const context = vm.createContext({
     foreground: true, needsResume: false, activityEpoch: 1, state: { mode: "menu" },
     prime: () => { primes++; return new Promise(() => {}); },
     uiMenu: { beginDeparture: () => { departures++; return new Promise(r => { release = r; }); } },
-    beginReady: () => { readyEntries++; },
+    showFlightSelection: () => { readyEntries++; },
     console,
   });
   vm.runInContext(body, context);
@@ -30,13 +30,13 @@ test("one Fly tap enters one ready state even when audio activation never settle
 });
 
 test("backgrounding during departure cannot start a stale round", async () => {
-  const body = boot.slice(boot.indexOf("  let startingGame = false;"), boot.indexOf("  function beginReady("));
+  const body = boot.slice(boot.indexOf("  let startingGame = false;"), boot.indexOf("  function showFlightSelection("));
   let release, readyEntries = 0;
   const context = vm.createContext({
     foreground: true, needsResume: false, activityEpoch: 1, state: { mode: "menu" },
     prime: async () => {},
     uiMenu: { beginDeparture: () => new Promise(r => { release = r; }) },
-    beginReady: () => readyEntries++,
+    showFlightSelection: () => readyEntries++,
     console,
   });
   vm.runInContext(body, context);
