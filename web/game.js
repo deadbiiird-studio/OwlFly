@@ -130,6 +130,84 @@ const STORAGE_KEYS = {
 
 
 
+// ===== FILE: src/core/journeyRoutes.js =====
+
+// Versioned, deterministic route drafts. Distances are game units, not GPS.
+const JOURNEY_UNITS_PER_M = 20;
+const JOURNEY_ROUTES = Object.freeze([
+  Object.freeze({
+    id: "first-light", version: 1, name: "First Light", region: "San Antonio",
+    distanceM: 120, speed: 245,
+    encounters: Object.freeze([
+      [8, 265, 268, 101], [28, 275, 268, 102],
+      [48, 260, 268, 103], [68, 270, 268, 104],
+    ].map(Object.freeze)),
+  }),
+  Object.freeze({
+    id: "rooftop-rhythm", version: 1, name: "Rooftop Rhythm", region: "San Antonio",
+    distanceM: 180, speed: 245,
+    encounters: Object.freeze([
+      [8, 265, 250, 201], [28, 285, 250, 202], [48, 255, 250, 203],
+      [68, 280, 250, 204], [88, 255, 250, 205], [108, 275, 250, 206],
+      [128, 265, 250, 207],
+    ].map(Object.freeze)),
+  }),
+]);
+function getJourneyRoute(id) {
+  return JOURNEY_ROUTES.find(route => route.id === id) ?? null;
+}
+
+
+// ===== FILE: src/core/journeyProgress.js =====
+
+const JOURNEY_STORAGE_KEY = "owlfly_journey_v1";
+
+function cleanJourneyProgress(raw) {
+  const completed = [];
+  // Only accept a consecutive chain of known, version-matched completions.
+  if (raw?.version === 1 && Array.isArray(raw.completed)) {
+    for (const route of JOURNEY_ROUTES) {
+      if (!raw.completed.some(item => item?.stageId === route.id &&
+          item.routeVersion === route.version && item.completed === true)) break;
+      completed.push({ stageId: route.id, routeVersion: route.version, completed: true });
+    }
+  }
+  return { version: 1, completed };
+}
+function loadJourneyProgress(storage) {
+  try {
+    return cleanJourneyProgress(JSON.parse((storage ?? globalThis.localStorage).getItem(JOURNEY_STORAGE_KEY)));
+  } catch {
+    return cleanJourneyProgress(null);
+  }
+}
+function getJourneyStages(progress) {
+  const completed = cleanJourneyProgress(progress).completed;
+  return JOURNEY_ROUTES.map((route, index) => ({
+    route, completed: index < completed.length, unlocked: index <= completed.length,
+  }));
+}
+function recordJourneyCompletion(progress, receipt, storage) {
+  const current = cleanJourneyProgress(progress);
+  const route = getJourneyRoute(receipt?.stageId);
+  if (!route || receipt.completed !== true || receipt.routeVersion !== route.version ||
+      receipt.distanceM !== route.distanceM || receipt.encountersCleared !== route.encounters.length ||
+      !getJourneyStages(current).find(stage => stage.route === route)?.unlocked) {
+    return { progress: current, saved: false, accepted: false };
+  }
+  if (!current.completed.some(item => item.stageId === route.id)) {
+    current.completed.push({ stageId: route.id, routeVersion: route.version, completed: true });
+  }
+  try {
+    (storage ?? globalThis.localStorage).setItem(JOURNEY_STORAGE_KEY, JSON.stringify(current));
+    return { progress: current, saved: true, accepted: true };
+  } catch {
+    // Keep the unlocked route available for this session even if saving fails.
+    return { progress: current, saved: false, accepted: true };
+  }
+}
+
+
 // ===== FILE: src/core/rng.js =====
 
 class RNG {
@@ -3137,6 +3215,95 @@ function clamp(v, min, max) {
 }
 
 
+// ===== FILE: src/systems/journey.js =====
+
+
+
+
+
+// The same bands used for gameplay collisions determine a full encounter clear.
+function journeyRightEdge(rects) {
+  return Math.max(...[...rects.top.bands, ...rects.bottom.bands].map(b => b.x + b.w));
+}
+class JourneyDirector {
+  constructor(route) {
+    this.route = route;
+    this.reset();
+  }
+
+  reset() {
+    this.status = "ready";
+    this.distanceUnits = 0;
+    this.nextEncounter = 0;
+    this.active = [];
+    this.cleared = new Set();
+  }
+
+  start() {
+    if (this.status === "ready") this.status = "active";
+  }
+
+  advance(dt) {
+    if (this.status !== "active" || !Number.isFinite(dt) || dt <= 0) return;
+    this.distanceUnits = Math.min(this.route.distanceM * JOURNEY_UNITS_PER_M,
+      this.distanceUnits + this.route.speed * dt);
+    while (this.nextEncounter < this.route.encounters.length) {
+      const [atM, topH, gap, sequenceId] = this.route.encounters[this.nextEncounter];
+      if (this.distanceUnits < atM * JOURNEY_UNITS_PER_M) break;
+      const obstacle = new ObstaclePair();
+      obstacle.spawn({ x: SPAWN.SPAWN_X, topH, gap, sequenceId, speed: this.route.speed });
+      obstacle.journeyAtM = atM;
+      obstacle.journeyId = sequenceId;
+      this.active.push(obstacle);
+      this.nextEncounter++;
+    }
+    for (const obstacle of this.active) {
+      obstacle.x = SPAWN.SPAWN_X - (this.distanceUnits - obstacle.journeyAtM * JOURNEY_UNITS_PER_M);
+    }
+    this.active = this.active.filter(o => !o.passed || journeyRightEdge(o.getRects()) >= -40);
+  }
+
+  checkEncounters(circle) {
+    if (this.status !== "active") return false;
+    const records = this.active.map(o => ({ o, rects: o.getRects() }));
+    // A collision on the same step as a finish always wins.
+    if (records.some(({ rects: { top, bottom } }) =>
+      circleAabbIntersect(circle.cx, circle.cy, circle.r, top) ||
+      circleAabbIntersect(circle.cx, circle.cy, circle.r, bottom))) {
+      this.crash();
+      return false;
+    }
+    for (const { o, rects } of records) {
+      if (!o.passed && journeyRightEdge(rects) < circle.cx - circle.r) {
+        o.passed = true;
+        this.cleared.add(o.journeyId);
+      }
+    }
+    return true;
+  }
+
+  crash() {
+    if (this.status === "active") this.status = "crashed";
+  }
+
+  get distanceM() { return this.distanceUnits / JOURNEY_UNITS_PER_M; }
+  get arrivalX() { return OWL.X + (this.route.distanceM - this.distanceM) * JOURNEY_UNITS_PER_M; }
+  get arrivalVisible() {
+    return this.cleared.size === this.route.encounters.length && this.route.distanceM - this.distanceM <= 12;
+  }
+
+  finishIfReady() {
+    if (this.status !== "active" || this.distanceM < this.route.distanceM ||
+        this.cleared.size !== this.route.encounters.length) return null;
+    this.status = "completed";
+    return {
+      stageId: this.route.id, routeVersion: this.route.version,
+      distanceM: this.route.distanceM, encountersCleared: this.cleared.size, completed: true,
+    };
+  }
+}
+
+
 // ===== FILE: src/render/environmentGeometry.js =====
 
 // Atmosphere City A1/A3 + Living City B1 — pure visual geometry for non-collision city depth.
@@ -3430,7 +3597,7 @@ class Renderer {
     if (!ctx) return;
 
     const reducedMotion = !!settings?.reducedMotion;
-    if (!reducedMotion && mode !== "crash" && !paused) {
+    if (!reducedMotion && mode !== "crash" && mode !== "arrival" && !paused) {
       this._time += 1 / 60;
     }
 
@@ -3450,6 +3617,23 @@ class Renderer {
     drawFarGlow(ctx, theme);
     drawCityDepthLayers(ctx, t, theme, reducedMotion);
     drawGround(ctx, t, theme);
+    if (mode === "playing" && state.journey?.arrivalVisible) {
+      const x = state.journey.arrivalX;
+      ctx.save();
+      ctx.strokeStyle = "#ffe49c";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 10]);
+      ctx.beginPath();
+      ctx.moveTo(x, 110);
+      ctx.lineTo(x, GAME.BASE_HEIGHT - 55);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#ffe49c";
+      ctx.font = "bold 15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("ARRIVAL", x, 100);
+      ctx.restore();
+    }
 
     for (const obstacle of spawner.active) {
       if (!obstacle?.active) continue;
@@ -4806,18 +4990,22 @@ class HudUI {
     this._onToggleMute = null;
   }
 
-  show({ muted = false, best = 0, onToggleMute, onMenu } = {}) {
+  show({ muted = false, best = 0, journey = null, onToggleMute, onMenu } = {}) {
     clearTimeout(this._toastTimer);
     this._onToggleMute = onToggleMute || null;
 
     this.el.classList.remove("hidden");
     this.el.innerHTML = `
       <div class="hudBar">
-        <div class="hudScore">
+        ${journey ? `<div class="journeyHud">
+          <strong>${journey.name}</strong>
+          <progress id="journeyProgress" aria-label="Route progress" max="${journey.distanceM}" value="0"></progress>
+          <span id="journeyDistance">0 / ${journey.distanceM} m</span>
+        </div>` : `<div class="hudScore">
           <span class="hudLabel">Score</span>
           <strong class="scorePill" id="scorePill">0</strong>
           <span class="hudLabel" id="bestScore" aria-label="Best score">Best ${best}</span>
-        </div>
+        </div>`}
 
         <div class="hudActions">
           <button type="button" class="hudIconBtn hudHomeBtn" id="flightMenuBtn" aria-label="Return to menu">
@@ -4841,6 +5029,17 @@ class HudUI {
 
     this._muteBtn?.addEventListener("click", () => this._onToggleMute?.());
     this.el.querySelector("#flightMenuBtn")?.addEventListener("click", () => onMenu?.());
+  }
+
+  setJourneyProgress(distance, target) {
+    const progress = this.el.querySelector("#journeyProgress");
+    const label = this.el.querySelector("#journeyDistance");
+    if (!progress || !label) return;
+    const whole = Math.min(target, Math.floor(distance));
+    if (progress.value !== whole) {
+      progress.value = whole;
+      label.textContent = `${whole} / ${target} m`;
+    }
   }
 
   setScore(score) {
@@ -4990,7 +5189,65 @@ class GameOverUI {
   }
 }
 
+// ===== FILE: src/ui/journey.js =====
+
+class JourneyUI {
+  constructor(root) {
+    this.el = root;
+    this.hide();
+  }
+
+  hide() {
+    if (this.el.contains(document.activeElement)) document.activeElement.blur();
+    this.el.classList.add("hidden");
+    this.el.innerHTML = "";
+  }
+
+  present(markup, action) {
+    this.el.innerHTML = '<section class="journeyPanelInner panel" aria-label="Flight selection">' + markup + '</section>';
+    this.el.classList.remove("hidden");
+    for (const button of this.el.querySelectorAll("button:not(:disabled)")) {
+      const activate = () => action(button.dataset.action);
+      button.addEventListener("click", activate);
+      button.addEventListener("keydown", event => {
+        if (event.code !== "Enter" && event.code !== "Space") return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) activate();
+      });
+    }
+  }
+
+  showSelection(stages, action) {
+    this.present(`
+      <h2>Choose your flight</h2>
+      <button type="button" class="primary journeyChoice" id="journeyEndless" data-action="endless">Endless Flight <small>Fly for your best score</small></button>
+      <h3>Journey · San Antonio</h3>
+      ${stages.map(({ route, unlocked, completed }, i) => `
+        <button type="button" class="journeyChoice" id="journeyStage${i + 1}" data-action="${route.id}" ${unlocked ? "" : "disabled"}>
+          ${route.name} <small>${route.distanceM} m · ${completed ? "Completed" : unlocked ? "Ready to fly" : "Locked"}</small>
+        </button>`).join("")}
+      <button type="button" data-action="home">Back</button>
+    `, action);
+  }
+
+  showArrival(route, next, saved, action) {
+    this.present(`
+      <h2 id="journeyArrival">Arrival reached</h2>
+      <p>${route.name} · ${route.distanceM} m completed</p>
+      ${next ? `<button type="button" class="primary" data-action="${next.id}">Continue to ${next.name}</button>` : "<p>All available routes completed.</p>"}
+      ${saved ? "" : '<p role="status">Progress is available this session but could not be saved.</p>'}
+      <button type="button" data-action="${route.id}">Fly this route again</button>
+      <button type="button" data-action="selection">Choose flight</button>
+    `, action);
+  }
+}
+
+
 // ===== FILE: src/app/boot.js =====
+
+
+
 
 
 
@@ -5317,6 +5574,8 @@ hit: audioCandidates("hit.wav"),
   const uiMenu = new MenuUI(menuEl);
   const uiHud = new HudUI(hudEl);
   const uiOver = new GameOverUI(gameOverEl);
+  const uiJourney = new JourneyUI(ensureUi("journeyPanel"));
+  let journeyProgress = loadJourneyProgress();
 
   const state = {
     mode: "intro",
@@ -5336,6 +5595,7 @@ hit: audioCandidates("hit.wav"),
     rewards: [],
     owl,
     spawner,
+    journey: null,
     scoring,
     difficulty,
     settings,
@@ -5574,7 +5834,7 @@ hit: audioCandidates("hit.wav"),
   let startingGame = false;
 
   async function startGame() {
-    if (!foreground || needsResume || startingGame || state.mode === "intro" || state.mode === "playing" || state.mode === "ready") return;
+    if (!foreground || needsResume || startingGame || state.mode !== "menu") return;
     const startEpoch = activityEpoch;
 
     // Claim the tap synchronously, with visible feedback. Asset decoding and
@@ -5589,12 +5849,38 @@ hit: audioCandidates("hit.wav"),
     }
 
     if (!foreground || startEpoch !== activityEpoch) return;
+    showFlightSelection();
+  }
+
+  function showFlightSelection() {
+    state.journey = null;
+    state.spawner = spawner;
+    spawner.reset();
+    state.mode = "selection";
+    input.requireFreshPress();
+    uiMenu.hide();
+    uiHud.hide();
+    uiOver.hide();
+    uiJourney.showSelection(getJourneyStages(journeyProgress), chooseFlight);
+    applyMusicState();
+  }
+
+  function chooseFlight(id) {
+    if (!foreground || needsResume || !["selection", "arrival"].includes(state.mode)) return;
+    if (id === "home") return toMenu();
+    if (id === "selection") return showFlightSelection();
+    const stage = getJourneyStages(journeyProgress).find(item => item.route.id === id && item.unlocked);
+    if (id !== "endless" && !stage) return;
+    state.journey = stage ? new JourneyDirector(stage.route) : null;
+    state.spawner = state.journey ?? spawner;
     beginReady(false);
+    void prime().catch(error => console.warn("Audio activation deferred:", error));
   }
 
   function beginReady(automatic) {
     input.requireFreshPress();
     hardResetRun();
+    state.journey?.reset();
     scoring.reset();
     state.goTimer = 0;
     state.mode = "ready";
@@ -5607,11 +5893,13 @@ hit: audioCandidates("hit.wav"),
 
     uiMenu.hide();
     uiOver.hide();
+    uiJourney.hide();
 
     uiHud.show({
       muted: settings.muted,
       onToggleMute: () => toggleMute(),
       best: scoring.best,
+      journey: state.journey?.route,
       onMenu: () => toMenu(),
     });
     uiHud.setScore(0);
@@ -5624,6 +5912,9 @@ hit: audioCandidates("hit.wav"),
   function toMenu(optionsOnly = false) {
     menuOptions = optionsOnly;
     state.mode = "menu";
+    state.journey = null;
+    state.spawner = spawner;
+    uiJourney.hide();
     needsResume = false;
     resumePanel.classList.add("hidden");
     loop.setPaused(false);
@@ -5852,10 +6143,13 @@ hit: audioCandidates("hit.wav"),
     // One authoritative collision and score receipt per run.
     if (!owl.alive) return;
     owl.kill();
-    scoring.onCrash();
+    if (state.journey) {
+      state.journey.crash();
+    } else {
+      scoring.onCrash();
+      handleProgress({ type: "run_end", score: scoring.score });
+    }
     playSfx("hit", { gain: 1.0 });
-
-    handleProgress({ type: "run_end", score: scoring.score });
 
     if (profileDirty) {
       saveProfile(profile);
@@ -5875,7 +6169,7 @@ hit: audioCandidates("hit.wav"),
   function performFlap() {
     owl.flap();
     playSfx("jump", { gain: 1.0, jitterRate: true });
-    handleProgress({ type: "flap" });
+    if (!state.journey) handleProgress({ type: "flap" });
   }
 
   function step(dt) {
@@ -5916,6 +6210,7 @@ hit: audioCandidates("hit.wav"),
       }
       if (input.consumeJump()) {
         state.mode = "playing";
+        state.journey?.start();
         state.goTimer = 0.45;
         state.invulnTimer = Math.max(state.invulnTimer, 0.35);
         applyMusicState();
@@ -5933,6 +6228,7 @@ hit: audioCandidates("hit.wav"),
     }
 
     if (state.paused || !owl.alive) return;
+    if (state.journey) { stepJourney(dt); return; }
 
     if (input.consumeFlap(dt)) {
       performFlap();
@@ -6010,6 +6306,42 @@ hit: audioCandidates("hit.wav"),
         handleProgress({ type: "score", score: scoring.score });
       }
     }
+  }
+
+  function stepJourney(dt) {
+    if (dt <= 0) return;
+    if (input.consumeFlap(dt)) performFlap();
+    state.goTimer = Math.max(0, state.goTimer - dt);
+    owl.update(dt);
+    const journey = state.journey;
+    journey.advance(dt);
+    let circle = owl.getCircle();
+    if (circle.cy + circle.r > GAME.BASE_HEIGHT) {
+      crash();
+      return;
+    }
+    if (circle.cy - circle.r < 0) {
+      owl.y = circle.r + 2;
+      owl.vy = Math.max(0, owl.vy * 0.25);
+      circle = owl.getCircle();
+    }
+    if (!journey.checkEncounters(circle)) {
+      crash();
+      return;
+    }
+    uiHud.setJourneyProgress(journey.distanceM, journey.route.distanceM);
+    const receipt = journey.finishIfReady();
+    if (!receipt) return;
+    const result = recordJourneyCompletion(journeyProgress, receipt);
+    journeyProgress = result.progress;
+    state.mode = "arrival";
+    state.goTimer = 0;
+    input.requireFreshPress();
+    applyMusicState();
+    uiHud.hide();
+    const stages = getJourneyStages(journeyProgress);
+    const next = stages[stages.findIndex(item => item.route.id === receipt.stageId) + 1];
+    uiJourney.showArrival(journey.route, next?.unlocked ? next.route : null, result.saved, chooseFlight);
   }
 
   function render() {

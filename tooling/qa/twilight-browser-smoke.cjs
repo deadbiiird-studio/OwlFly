@@ -99,6 +99,9 @@ async function main(){
   assert.ok(reverseB.y > idleB.y && reverseB.bottom <= h, 'departure uses lower flight band');
   assert.equal(await ev("getComputedStyle(document.querySelector('.menuFlightOwl')).transform"), 'matrix(-1, 0, 0, 1, 0, 0)');
   if(w===384 || w===832) await shot('owlfly-departure-'+w);
+  await page.locator('#journeyEndless').waitFor({state:'visible'});
+  assert.equal(await page.locator('#journeyStage2').isDisabled(),true);
+  await page.locator('#journeyEndless').click();
   await until("document.querySelector('#menu').classList.contains('hidden') && !document.querySelector('#hud').classList.contains('hidden')");
   assert.equal(await ev("document.querySelector('#menu').classList.contains('twilightMenu')"),false);
   console.log('PASS Fly enters round; menu art removed');
@@ -126,6 +129,65 @@ async function main(){
   }
 
  }
+ await freshPage(384,832);
+ // Observe rendered flight geometry and operate normal input. No state mutation.
+ await page.addInitScript(() => {
+   const proto = CanvasRenderingContext2D.prototype;
+   const draw = proto.drawImage, text = proto.fillText;
+   const trace = window.__journeyTrace = { y:null, ready:0, last:"" };
+   proto.drawImage = function(img, ...args) {
+     if (this.canvas.id === "game" && img?.src?.includes("/sprites/owl_frame_")) {
+       trace.y = this.getTransform().f * 800 / this.canvas.height;
+     }
+     return draw.call(this, img, ...args);
+   };
+   proto.fillText = function(label, ...args) {
+     if (this.canvas.id === "game" && ["Tap to start","GO!"].includes(String(label)) && trace.last !== label) {
+       trace.last = label;
+       if (label === "Tap to start") trace.ready++;
+     }
+     return text.call(this, label, ...args);
+   };
+ });
+ await page.goto(origin+'/index.html?journey=1',{waitUntil:'domcontentloaded'});
+ await page.locator('#startBtn').click({timeout:15000});
+ await page.locator('#journeyStage1').click({timeout:15000});
+ await until("window.__journeyTrace.ready === 1 && document.querySelector('#journeyProgress')?.value === 0");
+ await sleep(3600);
+ assert.equal(await ev("document.querySelector('#journeyProgress').value"),0);
+ await page.locator('#game').click();
+ await until("window.__journeyTrace.ready === 2 && document.querySelector('#journeyProgress')?.value === 0",12000);
+ assert.equal(await ev("localStorage.getItem('owlfly_journey_v1')"),null);
+ // Once loaded, Journey needs no connectivity to complete and save locally.
+ await context.setOffline(true);
+ await page.locator('#game').click();
+ await until("window.__journeyTrace.last === 'GO!'");
+ const deadline=Date.now()+35000;
+ let lastTap=0, previousY=null;
+ while(Date.now()<deadline && !(await page.locator('#journeyArrival').isVisible())){
+   const y=await ev('window.__journeyTrace.y');
+   if (y!==null && y>382 && previousY!==null && y>previousY && Date.now()-lastTap>250) {
+     await page.keyboard.press('Space');
+     lastTap=Date.now();
+   }
+   previousY=y;
+   assert.equal(await ev("window.__journeyTrace.ready"),2,"unexpected crash during clear flight");
+   await sleep(24);
+ }
+ assert.ok(await page.locator('#journeyArrival').isVisible(),'arrival panel reached using normal input');
+ await shot('owlfly-journey-arrival');
+ const saved=await ev("JSON.parse(localStorage.getItem('owlfly_journey_v1'))");
+ assert.deepEqual(saved.completed,[{stageId:'first-light',routeVersion:1,completed:true}]);
+ await page.locator('button[data-action="selection"]').click();
+ assert.equal(await page.locator('#journeyStage2').isEnabled(),true);
+ await shot('owlfly-journey-unlocked');
+ await context.setOffline(false);
+ await page.reload({waitUntil:'domcontentloaded'});
+ await page.locator('#startBtn').click({timeout:15000});
+ await page.locator('#journeyStage2').waitFor({state:'visible'});
+ assert.equal(await page.locator('#journeyStage2').isEnabled(),true);
+ console.log('PASS Journey waits, retries, reaches arrival offline, unlocks and persists across reload');
+
  await freshPage(384,832);
  await page.goto(origin+'/home.html',{waitUntil:'domcontentloaded'});
  await until("document.querySelector('.homeIntro') && getComputedStyle(document.querySelector('.homeIntro')).visibility==='visible'");

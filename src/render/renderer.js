@@ -90,7 +90,7 @@ export class Renderer {
     if (!ctx) return;
 
     const reducedMotion = !!settings?.reducedMotion;
-    if (!reducedMotion && mode !== "crash" && !paused) {
+    if (!reducedMotion && mode !== "crash" && mode !== "arrival" && !paused) {
       this._time += 1 / 60;
     }
 
@@ -110,6 +110,23 @@ export class Renderer {
     drawFarGlow(ctx, theme);
     drawCityDepthLayers(ctx, t, theme, reducedMotion);
     drawGround(ctx, t, theme);
+    if (mode === "playing" && state.journey?.arrivalVisible) {
+      const x = state.journey.arrivalX;
+      ctx.save();
+      ctx.strokeStyle = "#ffe49c";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 10]);
+      ctx.beginPath();
+      ctx.moveTo(x, 110);
+      ctx.lineTo(x, GAME.BASE_HEIGHT - 55);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#ffe49c";
+      ctx.font = "bold 15px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("ARRIVAL", x, 100);
+      ctx.restore();
+    }
 
     for (const obstacle of spawner.active) {
       if (!obstacle?.active) continue;

@@ -66,6 +66,7 @@ try {
   const departureX = await departure.evaluate(el => el.getBoundingClientRect().x);
   await page.waitForTimeout(180);
   assert.ok(await departure.evaluate(el => el.getBoundingClientRect().x) < departureX, "departure moves right to left at the normalized duration");
+  await page.locator("#journeyEndless").tap({ timeout: 12000 });
   await page.waitForFunction(() => document.querySelector("#hud:not(.hidden)") && document.querySelector("#menu.hidden"), null, { timeout: 3000 });
   await page.waitForFunction(() => window.__launchSeen.includes("Tap to start"), null, { timeout: 2500 });
   await page.waitForTimeout(3600);
@@ -82,6 +83,7 @@ try {
   await page.locator("#startBtn").waitFor({ state: "visible", timeout: 12000 });
   assert.equal(await page.evaluate(() => localStorage.getItem("owlfly_qa_sentinel")), "kept");
   await page.locator("#startBtn").tap();
+  await page.locator("#journeyEndless").tap({ timeout: 12000 });
   await page.waitForFunction(() => document.querySelector("#hud:not(.hidden)") && document.querySelector("#menu.hidden"), null, { timeout: 2000 });
   await page.waitForFunction(() => window.__launchSeen.includes("Tap to start"), null, { timeout: 2500 });
   await page.locator("#game").tap();

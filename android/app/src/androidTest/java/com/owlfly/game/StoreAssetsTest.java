@@ -144,6 +144,8 @@ public class StoreAssetsTest {
                 "p.fillText=function(label,...args){if(this.canvas.id==='game'&&['Tap to start','GO!'].includes(String(label))){" +
                 "const t=window.__owlflyStoreTrace;if(t[t.length-1]!==String(label))t.push(String(label));}return f.call(this,label,...args);};return true;})()");
             tap(scenario, "#startBtn");
+            waitFor(scenario, "document.querySelector('#journeyEndless') && !document.querySelector('#journeyPanel').classList.contains('hidden')");
+            tap(scenario, "#journeyEndless");
             waitFor(scenario, "document.querySelector('#flightMenuBtn') && !document.querySelector('#hud').classList.contains('hidden') && document.querySelector('#menu').classList.contains('hidden') && window.__owlflyStoreTrace.includes('Tap to start')");
             capture("02-countdown");
             Log.i("OwlFlyStoreAssets", "PASS Fly entered ready state");

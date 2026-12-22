@@ -14,6 +14,8 @@ console.log(`Building OwlFly -> ${OUT_FILE}`);
 
 const FILES = [
   "core/constants.js",
+  "core/journeyRoutes.js",
+  "core/journeyProgress.js",
   "core/rng.js",
   "core/storage.js",
   "core/audio.js",
@@ -32,11 +34,13 @@ const FILES = [
   "engine/entities/obstaclePair.js",
   "systems/scoring.js",
   "systems/spawner.js",
+  "systems/journey.js",
   "render/environmentGeometry.js",
   "render/renderer.js",
   "ui/menu.js",
   "ui/hud.js",
   "ui/gameOver.js",
+  "ui/journey.js",
   "app/boot.js",
 ];
 
