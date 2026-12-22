@@ -5,14 +5,14 @@ export const JOURNEY_STORAGE_KEY = "owlfly_journey_v1";
 
 function cleanJourneyProgress(raw) {
   const completed = [];
-  // Only accept a consecutive chain of known, version-matched completions.
+  // Only accept a consecutive chain of known completions. Explicit prior route versions retain earned access.
   if (raw?.version === 1 && Array.isArray(raw.completed)) {
     for (const route of JOURNEY_ROUTES) {
-      const record = raw.completed.find(item=>item?.stageId===route.id && item.routeVersion===route.version && item.completed===true);
+      const record = raw.completed.find(item=>item?.stageId===route.id && (item.routeVersion===route.version || (route.priorVersion !== undefined && item.routeVersion===route.priorVersion)) && item.completed===true);
       if (!record) break;
       const total = getRoutePickupTotal(route);
       const bestDrift = Number.isInteger(record.bestDrift) ? Math.max(0,Math.min(total,record.bestDrift)) : 0;
-      completed.push({stageId:route.id,routeVersion:route.version,completed:true,...(total?{bestDrift}: {})});
+      completed.push({stageId:route.id,routeVersion:record.routeVersion,completed:true,...(total?{bestDrift}: {})});
     }
   }
   return { version: 1, completed };
@@ -54,6 +54,7 @@ export function recordJourneyCompletion(progress, receipt, storage) {
   if (!Number.isInteger(drift)||drift<0||drift>total) return {progress:current,saved:false,accepted:false};
   let record=current.completed.find(item=>item.stageId===route.id);
   if(!record){record={stageId:route.id,routeVersion:route.version,completed:true};current.completed.push(record);}
+  record.routeVersion=route.version;
   if(total) record.bestDrift=Math.max(record.bestDrift??0,drift);
   try {
     (storage ?? globalThis.localStorage).setItem(JOURNEY_STORAGE_KEY, JSON.stringify(current));

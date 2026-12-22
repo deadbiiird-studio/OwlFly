@@ -139,7 +139,7 @@ export class Renderer {
       if (!obstacle?.active) continue;
       if(obstacle.getSkyweaveGeometry) drawSkyweaveHazard(ctx,obstacle,this.obstacleSprites,theme);
       else drawObstaclePair(ctx, obstacle, this.obstacleSprites, t, reducedMotion, theme);
-      if ((mode === "playing" || mode === "crash") && !reducedMotion && !this.debugCollision) {
+      if ((mode === "playing" || mode === "crash") && !reducedMotion && !this.debugCollision && !obstacle.formation?.maneuver) {
         drawCloudTailDip(ctx, obstacle, owl, theme);
       }
     }
@@ -285,10 +285,34 @@ function drawCloudTailDip(ctx, obstacle, owl, theme) {
 function drawSkyweaveHazard(ctx,obstacle,sprites,theme){
   const g=obstacle.getSkyweaveGeometry(),rects=obstacle.getRects();
   const cloud=sprites.clouds[g.cloudSprite],building=sprites.buildings[g.buildingSprite];
-  if(isImgReady(cloud)) for(const b of g.clouds)ctx.drawImage(cloud,b.x,b.y,b.w,b.h);
-  else drawFallbackHazardBands(ctx,rects.top.bands,"#8b9fbc");
-  if(isImgReady(building))ctx.drawImage(building,g.building.x,g.building.y,g.building.w,g.building.h);
-  else drawFallbackHazardBands(ctx,rects.bottom.bands,theme?.ground?.silhouette||"#261724");
+  if(g.clouds.length){
+    if(isImgReady(cloud)) for(const b of g.clouds)ctx.drawImage(cloud,b.x,b.y,b.w,b.h);
+    else drawFallbackHazardBands(ctx,rects.top.bands,"#8b9fbc");
+  }
+  if(g.building){
+    if(isImgReady(building))ctx.drawImage(building,g.building.x,g.building.y,g.building.w,g.building.h);
+    else drawFallbackHazardBands(ctx,rects.bottom.bands,theme?.ground?.silhouette||"#261724");
+  }
+  if(g.ufo) drawSkyweaveUfo(ctx,g.ufo);
+}
+
+function drawSkyweaveUfo(ctx,{dome,hull}){
+  ctx.save();
+  function ellipse(part, fill, stroke){
+    ctx.beginPath();ctx.ellipse(part.cx,part.cy,part.rx,part.ry,0,0,Math.PI*2);
+    ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();
+  }
+  const canopy=ctx.createLinearGradient(0,dome.cy-dome.ry,0,dome.cy+dome.ry);
+  canopy.addColorStop(0,"#e2fbff");canopy.addColorStop(.35,"#68cad7");canopy.addColorStop(1,"#325c80");
+  ellipse(dome,canopy,"#16374e");
+  const metal=ctx.createLinearGradient(0,hull.cy-hull.ry,0,hull.cy+hull.ry);
+  metal.addColorStop(0,"#e8e8dc");metal.addColorStop(.42,"#9da7b6");metal.addColorStop(.55,"#49586c");metal.addColorStop(1,"#28394e");
+  ellipse(hull,metal,"#152133");
+  ctx.fillStyle="#93f3e9";
+  for(const dx of [-29,-15,0,15,29]){
+    ctx.beginPath();ctx.ellipse(hull.cx+dx,hull.cy+4,3.3,2.5,0,0,Math.PI*2);ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawObstaclePair(ctx, obstacle, sprites, t, reducedMotion, theme) {

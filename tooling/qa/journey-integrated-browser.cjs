@@ -11,6 +11,8 @@ const port=18825,origin="http://127.0.0.1:"+port;
 const server=spawn("python3",["-m","http.server",String(port),"--bind","127.0.0.1","--directory",root],{stdio:"ignore"});
 let browser;
 async function main(){
+ const {JOURNEY_ROUTES}=await import("../../src/core/journeyRoutes.js");
+ const {journeyFlightTarget,journeyShouldFlap}=await import("./journey-flight-plan.mjs");
  for(let i=0;i<100;i++){try{if((await fetch(origin+"/play.html")).ok)break;}catch{}if(i===99)throw Error("server not ready");await sleep(100);}
  browser=await chromium.launch({headless:true});
  const context=await browser.newContext({viewport:{width:384,height:832},hasTouch:true,isMobile:true,deviceScaleFactor:1});
@@ -72,16 +74,29 @@ async function main(){
    await page.locator("#game").tap();
    await page.waitForFunction(()=>window.__integratedFlight.last==="GO!");
    let previous=null,lastTap=0;
-   const deadline=Date.now()+70000,threshold=i<2?382:435;
+   const deadline=Date.now()+70000;
+   const captured=new Set();
    while(Date.now()<deadline&&!(await page.locator("#journeyArrival").isVisible())){
      const f=await page.evaluate(()=>({...window.__integratedFlight,distance:document.querySelector("#journeyProgress")?.value}));
      assert.equal(f.ready,ready,"flight crashed: "+stages[i]+" at "+f.distance);
-     if(f.y!==null&&previous!==null&&f.y>threshold&&f.y>previous&&Date.now()-lastTap>250){
+     const threshold=journeyFlightTarget(JOURNEY_ROUTES[i],f.distance,i<2?382:385);
+     const elapsed=(Date.now()-lastTap)/1000;
+     if(f.y!==null&&previous!==null&&(i<2?f.y>threshold&&f.y>previous&&elapsed>.25:journeyShouldFlap(f.y,previous,threshold,elapsed))){
        await page.keyboard.press("Space");lastTap=Date.now();
+     }
+     // PAUSE is a normal game control; screenshot time cannot consume flight
+     // time. Capture every new hazard in the first challenged stage.
+     if(i===2)for(const [at,,,,,,,,,mode] of JOURNEY_ROUTES[i].encounters){
+       if(mode&&f.distance>=at+10&&f.distance<at+15&&!captured.has(mode)){
+         await page.keyboard.press("Escape");await sleep(80);
+         await shot("journey-hazard-"+mode);captured.add(mode);
+         await page.keyboard.press("Escape");
+       }
      }
      previous=f.y;await sleep(22);
    }
    assert.ok(await page.locator("#journeyArrival").isVisible(),"arrival: "+stages[i]);
+   if(i===2)assert.deepEqual([...captured].sort(),["ceiling","overpass","ufo"]);
    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem("owlfly_journey_v1")));
    assert.equal(saved.completed.length,i+1);
    assert.equal(saved.completed[i].stageId,stages[i]);

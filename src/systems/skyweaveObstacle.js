@@ -1,4 +1,4 @@
-import { GAME } from "../core/constants.js";
+import { GAME, OWL } from "../core/constants.js";
 import { SKYWEAVE_PRESETS } from "../core/skyweave.js";
 import { BUILDING_COLLISION_PROFILES, CLOUD_COLLISION_PROFILES } from "../engine/obstacleCollisionProfiles.js";
 
@@ -14,6 +14,19 @@ function skyweaveImage(profile, maxWidth, maxHeight, cx, anchorY) {
 }
 function skyweaveTranslate(rect, x) { return { ...rect, x: rect.x + x }; }
 
+// A saucer is the union of two visible ellipses. Conservative interior
+// bands use the same centres and radii as the renderer; decorative lights
+// do not extend collision. The movement depends only on travelled distance.
+function skyweaveEllipseBands(part) {
+  const bands = [];
+  for (let i = 0; i < 10; i++) {
+    const left = -0.9 + i * 0.18, right = left + 0.18;
+    const h = part.ry * Math.sqrt(1 - Math.max(left*left, right*right));
+    bands.push({x:part.cx+left*part.rx,y:part.cy-h,w:(right-left)*part.rx,h:2*h});
+  }
+  return bands;
+}
+
 export class SkyweaveObstacle {
   constructor({ topH, gap, formation, atM, id, speed, x }) {
     this.active = true; this.passed = false; this.x = x;
@@ -24,9 +37,20 @@ export class SkyweaveObstacle {
     const bs = SKYWEAVE_PRESETS[formation.buildingSize], cs = SKYWEAVE_PRESETS[formation.cloudSize];
     const roofEdge = Math.min(...bp.bands.map(b => b[2]));
     const ground = GAME.BASE_HEIGHT - 8;
+    const maneuver = formation.maneuver;
+    // A true open-sky encounter: no phantom pipe or roof behind the aircraft.
+    if (maneuver === "ufo") {
+      this.building = null; this.buildingBands = []; this.clouds = []; this.cloudBands = [];
+      this.safeTop = 0; this.safeBottom = 260; // conservative high route above full sweep
+      return;
+    }
     const roofFloor = topH + gap - 60;
     const maxRoofHeight = (ground - roofFloor) / Math.max(.08, 1 - roofEdge);
-    const image = skyweaveImage(bp, bs.buildingW, Math.min(bs.buildingH, maxRoofHeight), 39, ground);
+    const roofTarget = maneuver === "overpass" ? 380 : maneuver === "ceiling" ? 535 : null;
+    const roofHeight = roofTarget === null ? null : (ground - roofTarget) / (1 - roofEdge);
+    const image = roofHeight === null
+      ? skyweaveImage(bp, bs.buildingW, Math.min(bs.buildingH, maxRoofHeight), 39, ground)
+      : skyweaveImage(bp, roofHeight * bp.width / bp.height, roofHeight, 39, ground);
     this.building = image;
     this.buildingBands = bp.bands.map(([x0,x1,edge]) => {
       const y = image.y + edge * image.h;
@@ -39,22 +63,54 @@ export class SkyweaveObstacle {
       box.y = topH - visibleBottom*box.h - (i%2)*12;
       return box;
     });
+    if (maneuver === "overpass") {
+      // The cloud touches the tall rooftop at its centre, leaving a real
+      // flight lane above both. No invisible extension to the top edge.
+      const box = skyweaveImage(cp, 270, 405, 39, 0);
+      box.y = 430 - visibleBottom * box.h;
+      this.clouds = [box];
+    } else if (maneuver === "ceiling") {
+      // Overlapping artwork actually covers the ceiling. Collision follows
+      // every visible contour instead of filling transparent space.
+      this.clouds = Array.from({length:7}, (_,i) => {
+        const box = skyweaveImage(cp, 220, 330, 39, 0);
+        box.y = 40 + 52*i - visibleBottom*box.h;
+        return box;
+      });
+    }
     this.cloudBands = this.clouds.flatMap(box => cp.bands.map(([x0,x1,edge], i) => {
       const upper = SKYWEAVE_CLOUD_TOPS[formation.cloudSprite][i];
       return { x:box.x+x0*box.w, y:box.y+upper*box.h, w:(x1-x0)*box.w, h:(edge-upper)*box.h };
     }));
     this.safeTop = Math.max(...this.clouds.map(b => b.y+visibleBottom*b.h));
     this.safeBottom = Math.min(...this.buildingBands.map(b=>b.y));
+    if(maneuver === "overpass") {
+      this.safeTop = 0;
+      this.safeBottom = Math.min(...this.cloudBands.map(b=>b.y),this.safeBottom);
+    }
+  }
+  getUfoGeometry() {
+    if(this.formation.maneuver !== "ufo") return null;
+    const x = this.x + 39;
+    // Crosses the ordinary middle flight band; predictable, not homing.
+    const y = 365 + 65 * Math.sin((OWL.X - x) / 135);
+    return {
+      dome:{cx:x,cy:y-7,rx:24,ry:21},
+      hull:{cx:x,cy:y+7,rx:47,ry:15},
+    };
   }
   getRects() {
+    const ufo=this.getUfoGeometry();
     return {
-      top:{ bands:this.cloudBands.map(b=>skyweaveTranslate(b,this.x)), spriteIndex:this.formation.cloudSprite },
+      top:{ bands:ufo ? [...skyweaveEllipseBands(ufo.dome),...skyweaveEllipseBands(ufo.hull)]
+        : this.cloudBands.map(b=>skyweaveTranslate(b,this.x)), spriteIndex:ufo?null:this.formation.cloudSprite },
       bottom:{ bands:this.buildingBands.map(b=>skyweaveTranslate(b,this.x)), spriteIndex:this.formation.buildingSprite },
     };
   }
   getSkyweaveGeometry() {
     return {
-      clouds:this.clouds.map(b=>skyweaveTranslate(b,this.x)), building:skyweaveTranslate(this.building,this.x),
+      clouds:this.clouds.map(b=>skyweaveTranslate(b,this.x)), building:this.building?skyweaveTranslate(this.building,this.x):null,
+      ufo:this.getUfoGeometry(),
       cloudSprite:this.formation.cloudSprite, buildingSprite:this.formation.buildingSprite,
     };
   }

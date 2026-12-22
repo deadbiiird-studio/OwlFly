@@ -84,3 +84,68 @@ test("support is the same bundled, ungated information on the website and game",
   assert.ok(fs.readFileSync("web/support.html","utf8").includes(OWLFLY_SUPPORT_HTML));
   assert.match(OWLFLY_SUPPORT_HTML,/No account, score, location permission/);
 });
+
+test("authored overpasses have an actual upper lane and no lower bypass; ceiling banks force descent",()=>{
+  const x=101,cx=140,r=14.4,hit=(o,y)=>[o.getRects().top,o.getRects().bottom].some(b=>circleAabbIntersect(cx,y,r,b));
+  let over=0,ceiling=0;
+  for(const route of JOURNEY_ROUTES)for(const t of route.encounters){
+    const mode=skyweaveDescriptor(t)?.maneuver;
+    if(mode==="overpass"){
+      over++;const o=create(t,x);
+      assert.ok(o.getRects().top.bands.every(b=>b.y>0));
+      for(let y=100;y<=245;y+=5)assert.equal(hit(o,y),false,"visible upper lane");
+      for(let y=340;y<=785;y+=5)assert.equal(hit(o,y),true,"no lower bypass "+t[3]+" y="+y);
+    }
+    if(mode==="ceiling"){
+      ceiling++;const o=create(t,x);
+      assert.ok(o.getSkyweaveGeometry().clouds.some(b=>b.y<0));
+      for(let y=15;y<=320;y+=5)assert.equal(hit(o,y),true,"no invisible upper bypass "+t[3]);
+      for(let y=385;y<=470;y+=5)assert.equal(hit(o,y),false,"readable lower lane "+t[3]);
+    }
+  }
+  assert.ok(over>=6&&ceiling>=5);
+});
+
+test("UFO silhouette bands are within visible hull/dome; flight is deterministic, moving and passable on both sides",()=>{
+  const t=JOURNEY_ROUTES[2].encounters.find(t=>t[9]==="ufo");
+  const o=create(t,101),g=o.getSkyweaveGeometry(),b=o.getRects();
+  assert.equal(g.clouds.length,0);assert.equal(g.building,null);
+  assert.equal(b.bottom.bands.length,0);assert.ok(b.top.bands.length>0);
+  for(const band of b.top.bands){
+    const corners=[[band.x,band.y],[band.x+band.w,band.y],[band.x,band.y+band.h],[band.x+band.w,band.y+band.h]];
+    assert.ok([g.ufo.dome,g.ufo.hull].some(p=>corners.every(([x,y])=>((x-p.cx)/p.rx)**2+((y-p.cy)/p.ry)**2<=1+1e-9)));
+  }
+  const collide=y=>circleAabbIntersect(140,y,14.4,b.top);
+  assert.equal(collide(g.ufo.hull.cy),true);
+  assert.equal(collide(240),false);assert.equal(collide(500),false);
+  o.x+=100;assert.notEqual(o.getUfoGeometry().hull.cy,g.ufo.hull.cy);
+  o.x-=100;assert.deepEqual(o.getSkyweaveGeometry().ufo,g.ufo);
+  assert.equal(o.pickupAt(0),null);
+});
+
+test("no constant altitude clears all authored upper and lower gates",()=>{
+  for(const route of JOURNEY_ROUTES.filter(r=>r.encounters.some(t=>t[9]==="ceiling"))){
+    const objects=route.encounters.filter(t=>["overpass","ceiling"].includes(t[9])).map(t=>create(t,101));
+    for(let y=15;y<=785;y++){
+      assert.ok(objects.some(o=>{const b=o.getRects();return [b.top,b.bottom].some(b=>circleAabbIntersect(140,y,14.4,b));}),route.id+" free-flight at "+y);
+    }
+  }
+});
+
+test("earlier Journey stamps and drift bests remain valid when challenge routes advance to version 2",()=>{
+  const progress={version:1,completed:JOURNEY_ROUTES.map(r=>({stageId:r.id,routeVersion:1,completed:true,bestDrift:getRoutePickupTotal(r)}))};
+  let raw=JSON.stringify(progress);
+  const storage={getItem:()=>raw,setItem:(_k,v)=>{raw=v;}};
+  const loaded=loadJourneyProgress(storage);
+  assert.equal(loaded.completed.length,JOURNEY_ROUTES.length);
+  assert.ok(getJourneyCityRecords(loaded).every(r=>r.stamped));
+  const route=JOURNEY_ROUTES[2];
+  const receipt={stageId:route.id,routeVersion:2,completed:true,encountersCleared:route.encounters.length,distanceM:route.distanceM,drift:0};
+  const current=recordJourneyCompletion(loaded,receipt,storage);
+  assert.equal(current.accepted,true);
+  assert.equal(current.progress.completed[2].bestDrift,getRoutePickupTotal(route));
+  assert.equal(current.progress.completed[2].routeVersion,2);
+  assert.equal(current.progress.completed[3].routeVersion,1);
+  assert.ok(getJourneyCityRecords(current.progress).every(r=>r.stamped));
+  assert.equal(recordJourneyCompletion(loaded,{...receipt,routeVersion:1},storage).accepted,false);
+});
