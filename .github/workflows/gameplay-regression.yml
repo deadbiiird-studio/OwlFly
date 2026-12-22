@@ -48,6 +48,12 @@ jobs:
           set -euo pipefail
           export OWLFLY_SMOKE_OUT="$RUNNER_TEMP/owlfly-visual-review"
           node tooling/qa/twilight-browser-smoke.cjs | tee "$RUNNER_TEMP/owlfly-visual-smoke.txt"
+      - name: Integrated Journey, SkySync and cold offline website
+        shell: bash
+        run: |
+          set -euo pipefail
+          export OWLFLY_SMOKE_OUT="$RUNNER_TEMP/owlfly-visual-review"
+          node tooling/qa/journey-integrated-browser.cjs | tee "$RUNNER_TEMP/owlfly-journey-smoke.txt"
       - name: Upload visual review screenshots and smoke log
         if: always()
         uses: actions/upload-artifact@v4
@@ -56,5 +62,6 @@ jobs:
           path: |
             ${{ runner.temp }}/owlfly-visual-review/*.png
             ${{ runner.temp }}/owlfly-visual-smoke.txt
+            ${{ runner.temp }}/owlfly-journey-smoke.txt
           if-no-files-found: warn
           retention-days: 14

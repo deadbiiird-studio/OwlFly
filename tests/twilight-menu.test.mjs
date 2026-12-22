@@ -51,7 +51,8 @@ test("Public website keeps its guide, policy and player entry while sharing Twil
   assert.match(home, /assets\/icons\/icon-192\.png/);
   assert.match(home, /class="homeIntro" aria-hidden="true"/);
   assert.match(read("web/home.css"), /homeIntroDismiss \.8s both/);
-  assert.match(read(".github/workflows/deploy-pages.yml"), /cp web\/index\.html web\/play\.html/);
+  assert.match(read(".github/workflows/deploy-pages.yml"), /node tooling\/prepare-pages\.mjs web/);
+  assert.match(read("tooling/prepare-pages.mjs"), /write\("play.html",player\)/);
   assert.equal(JSON.parse(read("capacitor.config.json")).webDir, "web");
 });
 

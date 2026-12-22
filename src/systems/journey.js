@@ -1,5 +1,7 @@
 import { OWL, SPAWN } from "../core/constants.js";
 import { JOURNEY_UNITS_PER_M } from "../core/journeyRoutes.js";
+import { skyweaveDescriptor } from "../core/skyweave.js";
+import { SkyweaveObstacle } from "./skyweaveObstacle.js";
 import { ObstaclePair } from "../engine/entities/obstaclePair.js";
 import { circleAabbIntersect } from "../engine/collision.js";
 
@@ -20,6 +22,7 @@ export class JourneyDirector {
     this.nextEncounter = 0;
     this.active = [];
     this.cleared = new Set();
+    this.collected = new Set();
   }
 
   start() {
@@ -31,10 +34,14 @@ export class JourneyDirector {
     this.distanceUnits = Math.min(this.route.distanceM * JOURNEY_UNITS_PER_M,
       this.distanceUnits + this.route.speed * dt);
     while (this.nextEncounter < this.route.encounters.length) {
-      const [atM, topH, gap, sequenceId] = this.route.encounters[this.nextEncounter];
+      const tuple = this.route.encounters[this.nextEncounter];
+      const [atM, topH, gap, sequenceId] = tuple;
       if (this.distanceUnits < atM * JOURNEY_UNITS_PER_M) break;
-      const obstacle = new ObstaclePair();
-      obstacle.spawn({ x: SPAWN.SPAWN_X, topH, gap, sequenceId, speed: this.route.speed });
+      const formation = skyweaveDescriptor(tuple);
+      const obstacle = formation
+        ? new SkyweaveObstacle({x:SPAWN.SPAWN_X, topH, gap, formation, atM, id:sequenceId, speed:this.route.speed})
+        : new ObstaclePair();
+      if (!formation) obstacle.spawn({ x: SPAWN.SPAWN_X, topH, gap, sequenceId, speed: this.route.speed });
       obstacle.journeyAtM = atM;
       obstacle.journeyId = sequenceId;
       this.active.push(obstacle);
@@ -65,6 +72,22 @@ export class JourneyDirector {
     return true;
   }
 
+  get pickups() {
+    return this.active.filter(o=>!this.collected.has(o.journeyId))
+      .map(o=>o.pickupAt?.(this.distanceUnits)).filter(Boolean);
+  }
+  collectPickups(circle) {
+    if (this.status !== "active") return 0;
+    let count=0;
+    for (const pickup of this.pickups) {
+      if ((circle.cx-pickup.x)**2+(circle.cy-pickup.y)**2 <= (circle.r+pickup.r)**2) {
+        this.collected.add(pickup.id); count++;
+      }
+    }
+    return count;
+  }
+  get pickupTotal() { return this.route.encounters.filter(tuple=>skyweaveDescriptor(tuple)?.drift != null).length; }
+
   crash() {
     if (this.status === "active") this.status = "crashed";
   }
@@ -82,6 +105,7 @@ export class JourneyDirector {
     return {
       stageId: this.route.id, routeVersion: this.route.version,
       distanceM: this.route.distanceM, encountersCleared: this.cleared.size, completed: true,
+      drift: this.collected.size,
     };
   }
 }

@@ -8,7 +8,7 @@ export class HudUI {
     this._onToggleMute = null;
   }
 
-  show({ muted = false, best = 0, journey = null, onToggleMute, onMenu } = {}) {
+  show({ muted = false, best = 0, journey = null, pickupTotal = 0, skyLabel = "", onToggleMute, onMenu } = {}) {
     clearTimeout(this._toastTimer);
     this._onToggleMute = onToggleMute || null;
 
@@ -19,6 +19,8 @@ export class HudUI {
           <strong>${journey.name}</strong>
           <progress id="journeyProgress" aria-label="Route progress" max="${journey.distanceM}" value="0"></progress>
           <span id="journeyDistance">0 / ${journey.distanceM} m</span>
+          ${pickupTotal ? `<span id="journeyDrift">◇ 0 / ${pickupTotal}</span>` : ""}
+          ${skyLabel ? `<small class="journeySkyLabel">${skyLabel}</small>` : ""}
         </div>` : `<div class="hudScore">
           <span class="hudLabel">Score</span>
           <strong class="scorePill" id="scorePill">0</strong>
@@ -58,6 +60,11 @@ export class HudUI {
       progress.value = whole;
       label.textContent = `${whole} / ${target} m`;
     }
+  }
+
+  setJourneyDrift(count,total) {
+    const label=this.el.querySelector("#journeyDrift");
+    if(label)label.textContent=`◇ ${count} / ${total}`;
   }
 
   setScore(score) {

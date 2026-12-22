@@ -1,4 +1,5 @@
-import { JOURNEY_ROUTES, getJourneyRoute } from "./journeyRoutes.js";
+import { JOURNEY_CITIES } from "./journeyCities.js";
+import { JOURNEY_ROUTES, getJourneyRoute, getRoutePickupTotal } from "./journeyRoutes.js";
 
 export const JOURNEY_STORAGE_KEY = "owlfly_journey_v1";
 
@@ -7,9 +8,11 @@ function cleanJourneyProgress(raw) {
   // Only accept a consecutive chain of known, version-matched completions.
   if (raw?.version === 1 && Array.isArray(raw.completed)) {
     for (const route of JOURNEY_ROUTES) {
-      if (!raw.completed.some(item => item?.stageId === route.id &&
-          item.routeVersion === route.version && item.completed === true)) break;
-      completed.push({ stageId: route.id, routeVersion: route.version, completed: true });
+      const record = raw.completed.find(item=>item?.stageId===route.id && item.routeVersion===route.version && item.completed===true);
+      if (!record) break;
+      const total = getRoutePickupTotal(route);
+      const bestDrift = Number.isInteger(record.bestDrift) ? Math.max(0,Math.min(total,record.bestDrift)) : 0;
+      completed.push({stageId:route.id,routeVersion:route.version,completed:true,...(total?{bestDrift}: {})});
     }
   }
   return { version: 1, completed };
@@ -26,10 +29,18 @@ export function loadJourneyProgress(storage) {
 export function getJourneyStages(progress) {
   const completed = cleanJourneyProgress(progress).completed;
   return JOURNEY_ROUTES.map((route, index) => ({
-    route, completed: index < completed.length, unlocked: index <= completed.length,
+    route, completed: index < completed.length, unlocked: index <= completed.length, bestDrift:completed[index]?.bestDrift ?? 0,
   }));
 }
 
+export function getJourneyCityRecords(progress) {
+  const stages=getJourneyStages(progress);
+  return JOURNEY_CITIES.map(city=>{
+    const routes=stages.filter(s=>s.route.region===city.name);
+    const complete=routes.filter(s=>s.completed).length;
+    return {city, stages:routes, complete, total:routes.length, stamped:routes.length>0 && complete===routes.length, unlocked:routes.some(s=>s.unlocked)};
+  });
+}
 export function recordJourneyCompletion(progress, receipt, storage) {
   const current = cleanJourneyProgress(progress);
   const route = getJourneyRoute(receipt?.stageId);
@@ -38,9 +49,12 @@ export function recordJourneyCompletion(progress, receipt, storage) {
       !getJourneyStages(current).find(stage => stage.route === route)?.unlocked) {
     return { progress: current, saved: false, accepted: false };
   }
-  if (!current.completed.some(item => item.stageId === route.id)) {
-    current.completed.push({ stageId: route.id, routeVersion: route.version, completed: true });
-  }
+  const total=getRoutePickupTotal(route);
+  const drift=receipt.drift ?? 0;
+  if (!Number.isInteger(drift)||drift<0||drift>total) return {progress:current,saved:false,accepted:false};
+  let record=current.completed.find(item=>item.stageId===route.id);
+  if(!record){record={stageId:route.id,routeVersion:route.version,completed:true};current.completed.push(record);}
+  if(total) record.bestDrift=Math.max(record.bestDrift??0,drift);
   try {
     (storage ?? globalThis.localStorage).setItem(JOURNEY_STORAGE_KEY, JSON.stringify(current));
     return { progress: current, saved: true, accepted: true };

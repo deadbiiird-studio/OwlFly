@@ -1,3 +1,5 @@
+import { getJourneyCity } from "../core/journeyCities.js";
+import { drawJourneyCity, journeyWeatherTheme, drawJourneyWeather } from "./journeyScenery.js";
 import { ROUND_READY_LABEL } from "../engine/countdown.js";
 import { FRACTURE, GAME, OWL } from "../core/constants.js";
 import { getTheme } from "../core/themes.js";
@@ -105,11 +107,16 @@ export class Renderer {
     ctx.scale(sx, sy);
     ctx.imageSmoothingEnabled = true;
 
-    drawSky(ctx, t, theme);
-    drawAmbientClouds(ctx, t, theme);
+    const skyTheme=state.journey ? journeyWeatherTheme(theme,state.skySnapshot) : theme;
+    drawSky(ctx, t, skyTheme);
+    drawAmbientClouds(ctx, t, skyTheme);
     drawFarGlow(ctx, theme);
     drawCityDepthLayers(ctx, t, theme, reducedMotion);
     drawGround(ctx, t, theme);
+    if(state.journey){
+      drawJourneyCity(ctx,getJourneyCity(state.journey.route),state.journey.distanceM);
+      drawJourneyWeather(ctx,state.skySnapshot,t,reducedMotion);
+    }
     if (mode === "playing" && state.journey?.arrivalVisible) {
       const x = state.journey.arrivalX;
       ctx.save();
@@ -130,7 +137,8 @@ export class Renderer {
 
     for (const obstacle of spawner.active) {
       if (!obstacle?.active) continue;
-      drawObstaclePair(ctx, obstacle, this.obstacleSprites, t, reducedMotion, theme);
+      if(obstacle.getSkyweaveGeometry) drawSkyweaveHazard(ctx,obstacle,this.obstacleSprites,theme);
+      else drawObstaclePair(ctx, obstacle, this.obstacleSprites, t, reducedMotion, theme);
       if ((mode === "playing" || mode === "crash") && !reducedMotion && !this.debugCollision) {
         drawCloudTailDip(ctx, obstacle, owl, theme);
       }
@@ -138,6 +146,13 @@ export class Renderer {
 
     if (Array.isArray(rewards) && rewards.length) {
       drawRewards(ctx, rewards, this.rewardSprite, t, reducedMotion, theme, playPhase);
+    }
+
+    for(const pickup of state.journey?.pickups ?? []) {
+      ctx.save();ctx.translate(pickup.x,pickup.y);
+      ctx.strokeStyle="#071427";ctx.lineWidth=4;ctx.fillStyle="#fff0b1";
+      ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(7,0);ctx.lineTo(0,11);ctx.lineTo(-7,0);ctx.closePath();ctx.stroke();ctx.fill();
+      ctx.fillStyle="#ffe1a1";ctx.fillRect(-1,-15,2,5);ctx.restore();
     }
 
     const owlFrames = playPhase === "glide" ? this.glideOwlFrames : this.owlFrames;
@@ -265,6 +280,15 @@ function drawCloudTailDip(ctx, obstacle, owl, theme) {
   ctx.closePath();
   ctx.fill();
   ctx.restore();
+}
+
+function drawSkyweaveHazard(ctx,obstacle,sprites,theme){
+  const g=obstacle.getSkyweaveGeometry(),rects=obstacle.getRects();
+  const cloud=sprites.clouds[g.cloudSprite],building=sprites.buildings[g.buildingSprite];
+  if(isImgReady(cloud)) for(const b of g.clouds)ctx.drawImage(cloud,b.x,b.y,b.w,b.h);
+  else drawFallbackHazardBands(ctx,rects.top.bands,"#8b9fbc");
+  if(isImgReady(building))ctx.drawImage(building,g.building.x,g.building.y,g.building.w,g.building.h);
+  else drawFallbackHazardBands(ctx,rects.bottom.bands,theme?.ground?.silhouette||"#261724");
 }
 
 function drawObstaclePair(ctx, obstacle, sprites, t, reducedMotion, theme) {

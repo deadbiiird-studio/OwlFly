@@ -14,6 +14,10 @@ console.log(`Building OwlFly -> ${OUT_FILE}`);
 
 const FILES = [
   "core/constants.js",
+  "core/skyweave.js",
+  "core/journeyCities.js",
+  "core/skySync.js",
+  "core/supportResources.js",
   "core/journeyRoutes.js",
   "core/journeyProgress.js",
   "core/rng.js",
@@ -32,10 +36,12 @@ const FILES = [
   "engine/obstacleCollisionProfiles.js",
   "engine/obstacleVisualFit.js",
   "engine/entities/obstaclePair.js",
+  "systems/skyweaveObstacle.js",
   "systems/scoring.js",
   "systems/spawner.js",
   "systems/journey.js",
   "render/environmentGeometry.js",
+  "render/journeyScenery.js",
   "render/renderer.js",
   "ui/menu.js",
   "ui/hud.js",

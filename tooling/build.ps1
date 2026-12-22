@@ -35,6 +35,10 @@ Set-Content -LiteralPath $out -Encoding UTF8 -Value $banner
 
 $files = @(
   "core\constants.js",
+  "core\skyweave.js",
+  "core\journeyCities.js",
+  "core\skySync.js",
+  "core\supportResources.js",
   "core\journeyRoutes.js",
   "core\journeyProgress.js",
   "core\audio.js",
@@ -53,10 +57,12 @@ $files = @(
   "engine\obstacleCollisionProfiles.js",
   "engine\obstacleVisualFit.js",
   "engine\entities\obstaclePair.js",
+  "systems\skyweaveObstacle.js",
   "systems\scoring.js",
   "systems\spawner.js",
   "systems\journey.js",
   "render\environmentGeometry.js",
+  "render\journeyScenery.js",
   "render\renderer.js",
   "ui\menu.js",
   "ui\hud.js",

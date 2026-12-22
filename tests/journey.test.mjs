@@ -10,18 +10,21 @@ function storageFixture() {
   const data = new Map([["owlfly_highscore_v1", "42"], ["owlfly_settings_v1", '{"muted":true}']]);
   return { getItem: k => data.get(k) ?? null, setItem: (k,v) => data.set(k,v) };
 }
-function fly(route, threshold = 385) {
+function fly(route, threshold = 385, collect = false) {
   const director = new JourneyDirector(route);
   const owl = new Owl();
   director.start();
   owl.flap();
   for (let step = 0; step < 2000; step++) {
-    if (owl.y > threshold && owl.vy > 0) owl.flap();
+    const upcoming=director.active.filter(o=>o.formation&&!o.passed&&o.x>owl.x-110).sort((a,b)=>a.x-b.x)[0];
+    const target=upcoming?Math.max(365,Math.min(530,(upcoming.safeTop+upcoming.safeBottom)/2+45+threshold-385)):threshold;
+    if (owl.y > target && owl.vy > 0) owl.flap();
     owl.update(GAME.FIXED_DT);
     director.advance(GAME.FIXED_DT);
     const circle = owl.getCircle();
     assert.ok(circle.cy - circle.r >= 0 && circle.cy + circle.r <= GAME.BASE_HEIGHT);
     assert.ok(director.checkEncounters(circle), `collision at ${director.distanceM} m in ${route.id}`);
+    if(collect) director.collectPickups(circle);
     const receipt = director.finishIfReady();
     if (receipt) return { receipt, director };
   }
@@ -43,9 +46,9 @@ test("route definitions are finite, ordered, authored and include a clear run-ou
   }
 });
 
-test("both complete routes have feasible flight paths with real owl physics and sprite collision bands", () => {
+test("all complete routes have feasible flight paths with real owl physics and sprite collision bands", () => {
   for (const route of JOURNEY_ROUTES) {
-    for (const threshold of [360, 370, 380, 390, 400, 410]) {
+    for (const threshold of route.encounters[0].length===4?[360,370,380,390,400,410]:[365,375,385,395,405]) {
       const {receipt, director} = fly(route, threshold);
       assert.equal(receipt.encountersCleared, route.encounters.length);
       assert.equal(receipt.distanceM, route.distanceM);
@@ -95,14 +98,14 @@ test("arrival requires full band clears; a collision at the finish prevents a re
 test("stage completion alone unlocks the next route, persists, and does not mutate endless data", () => {
   const storage = storageFixture();
   const initial = loadJourneyProgress(storage);
-  assert.deepEqual(getJourneyStages(initial).map(x => x.unlocked), [true,false]);
+  assert.deepEqual(getJourneyStages(initial).map(x => x.unlocked), [true,...Array(JOURNEY_ROUTES.length-1).fill(false)]);
   const first = fly(JOURNEY_ROUTES[0]).receipt;
   const second = fly(JOURNEY_ROUTES[1]).receipt;
   assert.equal(recordJourneyCompletion(initial, second, storage).accepted, false);
   assert.equal(recordJourneyCompletion(initial, {...first, encountersCleared:0}, storage).accepted, false);
   const complete = recordJourneyCompletion(initial, first, storage);
   assert.equal(complete.saved, true);
-  assert.deepEqual(getJourneyStages(loadJourneyProgress(storage)).map(x => x.unlocked), [true,true]);
+  assert.deepEqual(getJourneyStages(loadJourneyProgress(storage)).map(x => x.unlocked), [true,true,...Array(JOURNEY_ROUTES.length-2).fill(false)]);
   const replay = recordJourneyCompletion(complete.progress, first, storage);
   assert.equal(replay.progress.completed.length, 1);
   assert.equal(recordJourneyCompletion(replay.progress, second, storage).progress.completed.length, 2);
