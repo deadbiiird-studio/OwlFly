@@ -7,16 +7,16 @@ import { MenuUI } from "../src/ui/menu.js";
 const boot = readFileSync(new URL("../src/app/boot.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../web/style.css", import.meta.url), "utf8");
 
-test("one tap begins one countdown even when audio activation never settles", async () => {
+test("one Fly tap enters one ready state even when audio activation never settles", async () => {
   // Execute the actual startGame function with controlled lifecycle dependencies.
-  const body = boot.slice(boot.indexOf("  let startingGame = false;"), boot.indexOf("  function beginCountdown("));
+  const body = boot.slice(boot.indexOf("  let startingGame = false;"), boot.indexOf("  function beginReady("));
   assert.ok(body.includes("async function startGame()"));
-  let release, departures = 0, countdowns = 0, primes = 0;
+  let release, departures = 0, readyEntries = 0, primes = 0;
   const context = vm.createContext({
     foreground: true, needsResume: false, activityEpoch: 1, state: { mode: "menu" },
     prime: () => { primes++; return new Promise(() => {}); },
     uiMenu: { beginDeparture: () => { departures++; return new Promise(r => { release = r; }); } },
-    beginCountdown: () => { countdowns++; },
+    beginReady: () => { readyEntries++; },
     console,
   });
   vm.runInContext(body, context);
@@ -26,17 +26,17 @@ test("one tap begins one countdown even when audio activation never settles", as
   assert.equal(departures, 1);
   release();
   await pending;
-  assert.equal(countdowns, 1);
+  assert.equal(readyEntries, 1);
 });
 
 test("backgrounding during departure cannot start a stale round", async () => {
-  const body = boot.slice(boot.indexOf("  let startingGame = false;"), boot.indexOf("  function beginCountdown("));
-  let release, countdowns = 0;
+  const body = boot.slice(boot.indexOf("  let startingGame = false;"), boot.indexOf("  function beginReady("));
+  let release, readyEntries = 0;
   const context = vm.createContext({
     foreground: true, needsResume: false, activityEpoch: 1, state: { mode: "menu" },
     prime: async () => {},
     uiMenu: { beginDeparture: () => new Promise(r => { release = r; }) },
-    beginCountdown: () => countdowns++,
+    beginReady: () => readyEntries++,
     console,
   });
   vm.runInContext(body, context);
@@ -44,7 +44,7 @@ test("backgrounding during departure cannot start a stale round", async () => {
   context.activityEpoch++;
   release();
   await pending;
-  assert.equal(countdowns, 0);
+  assert.equal(readyEntries, 0);
 });
 
 test("menu departure immediately disables Fly, ignores unrelated animation events and finishes once", async () => {
@@ -119,10 +119,10 @@ test("failed sprite slots retain their collision profile index", async () => {
   assert.deepEqual(drawn, bands.map(b => [b.x, b.y, b.w, b.h]));
 });
 
-test("gameplay and countdown use the menu wing cycle without input resets", async () => {
+test("gameplay and ready use the menu wing cycle without input resets", async () => {
   const { pickOwlFrame } = await import("../src/render/renderer.js");
   const frames = Array.from({length: 3}, (_, i) => ({ i, complete: true, naturalWidth: 160 }));
-  for (const mode of ["playing", "countdown"]) {
+  for (const mode of ["playing", "ready"]) {
     for (const [animT, index] of [[0,0],[.149,0],[.15,1],[.3,2],[.45,0],[.6,1]]) {
       assert.equal(pickOwlFrame(frames, { animT, wingFrameIndex: 2 }, 0, false, mode).i, index);
     }

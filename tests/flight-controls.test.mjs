@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { Input, AUTO_FLAP_INTERVAL } from "../src/engine/input.js";
 import { Owl } from "../src/engine/entities/owl.js";
-import { RoundCountdown } from "../src/engine/countdown.js";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import { roundImpactAt, ROUND_REVEAL_SECONDS } from "../src/engine/countdown.js";
 import { AudioBank } from "../src/core/audio.js";
 
 function setup() {
@@ -45,7 +47,7 @@ test("tap initiates a flap; hold repeats; release stops", () => {
   } finally { h.restore(); }
 });
 
-test("held touch during countdown cannot silently flap at GO", () => {
+test("held touch before ready cannot silently launch", () => {
   const h = setup();
   try {
     h.emit("canvas", "pointerdown", { pointerId: 4, pointerType: "touch" });
@@ -69,19 +71,83 @@ test("keyboard repeat is bounded and blur cancels hold", () => {
   } finally { h.restore(); }
 });
 
-test("countdown cues 3,2,1,GO once and resets every round", () => {
-  const c = new RoundCountdown();
-  const cues = [3];
-  for (let i = 0; i < 240; i++) {
-    const cue = c.advance(1 / 60);
-    if (cue !== null) cues.push(cue);
-  }
-  assert.deepEqual(cues, [3, 2, 1, 0]);
-  assert.equal(c.finished, true);
-  assert.equal(c.label, "GO!");
-  c.reset();
-  assert.equal(c.label, "3");
-  assert.equal(c.finished, false);
+// Execute the actual app step and ready/reset functions, with real Input and Owl.
+const bootSource = readFileSync(new URL("../src/app/boot.js", import.meta.url), "utf8");
+function readyHarness(h) {
+  const owl = new Owl();
+  const state = { mode: "menu", paused: false, roundFade: 0, revealRemaining: 0, invulnTimer: 0 };
+  let progress = 0, sounds = 0;
+  const context = vm.createContext({
+    input: h.input, owl, state, foreground: true, needsResume: false,
+    hardResetRun() { owl.reset(); state.paused = false; state.invulnTimer = 0; },
+    scoring: { reset() {}, best: 0 },
+    uiMenu: { hide() {} }, uiOver: { hide() {} },
+    uiHud: { show() {}, setScore() {} },
+    settings: {}, runEarned: [], runUnlockedThemes: [],
+    ROUND_REVEAL_SECONDS, roundImpactAt,
+    applyMusicState() {},
+    loop: { setPaused() {} },
+    playSfx() { sounds++; },
+    handleProgress() { progress++; },
+  });
+  vm.runInContext(
+    bootSource.slice(bootSource.indexOf("  function beginReady("), bootSource.indexOf("  let menuOptions")) +
+    bootSource.slice(bootSource.indexOf("  function performFlap("), bootSource.indexOf('    if (state.mode !== "playing")', bootSource.indexOf("  function step("))) +
+    "\n}",
+    context
+  );
+  return { owl, state, begin: context.beginReady, step: context.step, progress: () => progress, sounds: () => sounds };
+}
+const touch = (h, pointerId) => h.emit("canvas", "pointerdown", { pointerId, pointerType: "touch" });
+const release = (h, pointerId) => h.emit("window", "pointerup", { pointerId });
+
+test("ready waits indefinitely with visible animation and no physics or score until a fresh tap", () => {
+  const h = setup();
+  try {
+    const game = readyHarness(h);
+    touch(h, 1); // Simulate a press carried over from the menu.
+    game.begin(false);
+    const y = game.owl.y;
+    for (let i = 0; i < 1800; i++) game.step(1 / 60);
+    assert.equal(game.state.mode, "ready");
+    assert.equal(game.owl.y, y);
+    assert.equal(game.owl.vy, 0);
+    assert.ok(game.owl.animT > 29);
+    assert.equal(game.progress(), 0);
+    assert.equal(game.sounds(), 0);
+    release(h, 1);
+    touch(h, 2);
+    game.step(1 / 60);
+    assert.equal(game.state.mode, "playing");
+    assert.ok(game.owl.vy < 0);
+    assert.equal(game.progress(), 1);
+    assert.equal(game.sounds(), 1);
+    assert.equal(h.input.consumeFlap(1 / 60), false, "launch tap flaps exactly once");
+    let repeats = 0;
+    for (let i = 0; i < 60; i++) if (h.input.consumeFlap(1 / 60)) repeats++;
+    assert.ok(repeats >= 4 && repeats <= 6, "launch hold continues normal controls");
+  } finally { h.restore(); }
+});
+
+test("collision returns to ready, ignores presses through fade, and waits for a new tap", () => {
+  const h = setup();
+  try {
+    const game = readyHarness(h);
+    game.state.mode = "crash";
+    game.state.impactElapsed = 0;
+    for (let i = 0; i < 33; i++) game.step(1 / 60);
+    assert.equal(game.state.mode, "ready");
+    touch(h, 3);
+    for (let i = 0; i < 600; i++) game.step(1 / 60);
+    assert.equal(game.state.roundFade, 0);
+    assert.equal(game.state.mode, "ready");
+    assert.equal(game.progress(), 0);
+    release(h, 3);
+    h.emit("window", "keydown", { code: "Space" });
+    game.step(1 / 60);
+    assert.equal(game.state.mode, "playing");
+    assert.equal(game.progress(), 1);
+  } finally { h.restore(); }
 });
 
 test("single flap immediately lifts and cycles all three owl frames", () => {

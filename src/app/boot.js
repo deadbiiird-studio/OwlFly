@@ -14,7 +14,7 @@ import {
 import { THEMES, getTheme } from "../core/themes.js";
 import { circleAabbIntersect } from "../engine/collision.js";
 import { Input } from "../engine/input.js";
-import { RoundCountdown, roundImpactAt, ROUND_REVEAL_SECONDS } from "../engine/countdown.js";
+import { roundImpactAt, ROUND_REVEAL_SECONDS } from "../engine/countdown.js";
 import { GameLoop } from "../engine/gameLoop.js";
 import { Difficulty } from "../engine/difficulty.js";
 import { Owl } from "../engine/entities/owl.js";
@@ -301,7 +301,6 @@ export function boot() {
   });
 
   const input = new Input(canvas);
-  const countdown = new RoundCountdown();
   const rng = new RNG();
   const difficulty = new Difficulty();
   const owl = new Owl();
@@ -336,7 +335,6 @@ hit: audioCandidates("hit.wav"),
 
   const state = {
     mode: "intro",
-    countdownLabel: "",
     goTimer: 0,
     roundFade: 0,
     impactElapsed: 0,
@@ -449,7 +447,7 @@ hit: audioCandidates("hit.wav"),
       clearTimeout(introTimer);
        music.stop();
       audio.setActive(false);
-      if (state.mode === "playing" || state.mode === "countdown" || state.mode === "crash") {
+      if (state.mode === "playing" || state.mode === "ready" || state.mode === "crash") {
         needsResume = true;
         state.paused = true;
       }
@@ -458,7 +456,7 @@ hit: audioCandidates("hit.wav"),
     }
     loop.start();
     loop.setPaused(state.paused);
-    if (needsResume && (state.mode === "playing" || state.mode === "countdown" || state.mode === "crash")) {
+    if (needsResume && (state.mode === "playing" || state.mode === "ready" || state.mode === "crash")) {
       resumePanel.classList.remove("hidden");
     } else {
       needsResume = false;
@@ -591,7 +589,7 @@ hit: audioCandidates("hit.wav"),
   let startingGame = false;
 
   async function startGame() {
-    if (!foreground || needsResume || startingGame || state.mode === "intro" || state.mode === "playing" || state.mode === "countdown") return;
+    if (!foreground || needsResume || startingGame || state.mode === "intro" || state.mode === "playing" || state.mode === "ready") return;
     const startEpoch = activityEpoch;
 
     // Claim the tap synchronously, with visible feedback. Asset decoding and
@@ -606,21 +604,18 @@ hit: audioCandidates("hit.wav"),
     }
 
     if (!foreground || startEpoch !== activityEpoch) return;
-    beginCountdown(false);
+    beginReady(false);
   }
 
-  function beginCountdown(automatic) {
+  function beginReady(automatic) {
     input.requireFreshPress();
     hardResetRun();
     scoring.reset();
-    countdown.reset();
-    state.countdownLabel = countdown.label;
     state.goTimer = 0;
-    state.mode = "countdown";
+    state.mode = "ready";
     state.impactElapsed = 0;
     state.revealRemaining = automatic ? ROUND_REVEAL_SECONDS : 0;
     state.roundFade = automatic ? 1 : 0;
-    if (!automatic) audio.playCountdownTone(3);
 
     runEarned = [];
     runUnlockedThemes = [];
@@ -647,7 +642,6 @@ hit: audioCandidates("hit.wav"),
     needsResume = false;
     resumePanel.classList.add("hidden");
     loop.setPaused(false);
-    state.countdownLabel = "";
     state.goTimer = 0;
     state.roundFade = 0;
     state.impactElapsed = 0;
@@ -893,13 +887,19 @@ hit: audioCandidates("hit.wav"),
     uiHud.setBest(scoring.best);
   }
 
+  function performFlap() {
+    owl.flap();
+    playSfx("jump", { gain: 1.0, jitterRate: true });
+    handleProgress({ type: "flap" });
+  }
+
   function step(dt) {
     if (!foreground || state.mode === "intro" || needsResume) {
       input.consumeJump();
       input.consumePause();
       return;
     }
-    if (input.consumePause() && (state.mode === "playing" || state.mode === "countdown")) {
+    if (input.consumePause() && (state.mode === "playing" || state.mode === "ready")) {
       state.paused = !state.paused;
       loop.setPaused(state.paused);
       applyMusicState();
@@ -910,33 +910,31 @@ hit: audioCandidates("hit.wav"),
       state.impactElapsed += Math.max(0, dt);
       const transition = roundImpactAt(state.impactElapsed);
       state.roundFade = transition.fade;
-      if (transition.restart) beginCountdown(true);
+      if (transition.restart) beginReady(true);
       return;
     }
 
-    if (state.mode === "countdown") {
-      // Simulate safe stationary flight while the skyline keeps moving.
-      // Physics, obstacles, collisions and scoring do not run until GO.
-      input.consumeJump();
-      if (!state.paused && dt > 0) {
-        owl.animT += dt;
-        if (state.revealRemaining > 0) {
-          state.revealRemaining = Math.max(0, state.revealRemaining - dt);
-          if (state.revealRemaining < 1e-9) state.revealRemaining = 0;
-          state.roundFade = state.revealRemaining / ROUND_REVEAL_SECONDS;
-          if (state.revealRemaining === 0) audio.playCountdownTone(3);
-          return;
-        }
-        const cue = countdown.advance(dt);
-        state.countdownLabel = countdown.label;
-        if (cue !== null) audio.playCountdownTone(cue);
-        if (countdown.finished) {
-          input.requireFreshPress();
-          state.mode = "playing";
-          applyMusicState();
-          state.goTimer = 0.45;
-          state.invulnTimer = Math.max(state.invulnTimer, 0.35);
-        }
+    if (state.mode === "ready") {
+      // Animate indefinitely without advancing flight physics or obstacles.
+      // A fresh player gesture after the reveal is the only launch trigger.
+      if (state.paused || dt <= 0) {
+        input.requireFreshPress();
+        return;
+      }
+      owl.animT += dt;
+      if (state.revealRemaining > 0) {
+        input.requireFreshPress();
+        state.revealRemaining = Math.max(0, state.revealRemaining - dt);
+        if (state.revealRemaining < 1e-9) state.revealRemaining = 0;
+        state.roundFade = state.revealRemaining / ROUND_REVEAL_SECONDS;
+        return;
+      }
+      if (input.consumeJump()) {
+        state.mode = "playing";
+        state.goTimer = 0.45;
+        state.invulnTimer = Math.max(state.invulnTimer, 0.35);
+        applyMusicState();
+        performFlap();
       }
       return;
     }
@@ -952,9 +950,7 @@ hit: audioCandidates("hit.wav"),
     if (state.paused || !owl.alive) return;
 
     if (input.consumeFlap(dt)) {
-      owl.flap();
-      playSfx("jump", { gain: 1.0, jitterRate: true });
-      handleProgress({ type: "flap" });
+      performFlap();
     }
 
     state.goTimer = Math.max(0, state.goTimer - dt);

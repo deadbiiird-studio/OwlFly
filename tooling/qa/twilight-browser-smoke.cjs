@@ -45,7 +45,7 @@ async function main(){
    const push = (event) => { if (trace[trace.length - 1] !== event) trace.push(event); };
    const text = proto.fillText, fill = proto.fill, rect = proto.fillRect;
    proto.fillText = function(label, ...rest) {
-     if (this.canvas.id === 'game' && ['3','2','1','GO!'].includes(String(label))) push(String(label));
+     if (this.canvas.id === 'game' && ['Tap to start','GO!'].includes(String(label))) push(String(label));
      return text.call(this, label, ...rest);
    };
    proto.fill = function(...args) {
@@ -103,18 +103,26 @@ async function main(){
   assert.equal(await ev("document.querySelector('#menu').classList.contains('twilightMenu')"),false);
   console.log('PASS Fly enters round; menu art removed');
   if(w===384){
-   await until("window.__owlflyRoundTrace.includes('3')");
-   await shot('owlfly-countdown-polished');
+   await until("window.__owlflyRoundTrace.includes('Tap to start')");
+   await shot('owlfly-ready-polished');
+   await sleep(3600);
+   assert.equal(await ev("window.__owlflyRoundTrace.includes('GO!')"),false,'ready waits beyond old countdown');
+   await page.locator('#game').click();
+   await until("window.__owlflyRoundTrace.includes('GO!')");
    await until("window.__owlflyRoundTrace.includes('stunned')",10000);
    await shot('owlfly-impact-polished');
-   await until("window.__owlflyRoundTrace.slice(window.__owlflyRoundTrace.indexOf('stunned')+1).includes('3')",4000);
+   await until("window.__owlflyRoundTrace.slice(window.__owlflyRoundTrace.indexOf('stunned')+1).includes('Tap to start')",4000);
    const trace=await ev('window.__owlflyRoundTrace');
-   const required=['3','2','1','GO!','stunned','fade','3'];
+   const required=['Tap to start','GO!','stunned','fade','Tap to start'];
    let cursor=-1;
    for(const event of required){cursor=trace.indexOf(event,cursor+1);assert.ok(cursor>=0,'missing '+event+' in '+trace.join(','))}
    assert.equal(await ev("document.querySelector('#gameover').classList.contains('hidden')"),true);
    await shot('owlfly-restart-polished');
-   console.log('PASS visible 3-2-1-GO, collision pose, fade, automatic countdown; no game-over panel');
+   await sleep(3600);
+   assert.equal(await ev("window.__owlflyRoundTrace.filter(e=>e==='GO!').length"),1,'restart also waits');
+   await page.locator('#game').click();
+   await until("window.__owlflyRoundTrace.filter(e=>e==='GO!').length===2");
+   console.log('PASS tap-to-start, collision pose, fade, and player-controlled restart; no game-over panel');
   }
 
  }

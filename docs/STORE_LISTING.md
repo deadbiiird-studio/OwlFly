@@ -11,7 +11,7 @@ Tap and hold to guide an owl through the city sky. How far can you fly?
 ## Full description
 Take flight in OwlFly, a quick endless arcade game set above a changing city skyline.
 
-Tap to flap, hold to climb, and release to descend. Read the gaps between buildings and clouds, find your rhythm, and try to beat your best score. A countdown gives you a moment to get ready at the start of each flight. When a run ends, the game automatically sets up your next flight.
+Tap to flap, hold to climb, and release to descend. Read the gaps between buildings and clouds, find your rhythm, and try to beat your best score. The owl flaps while you get ready; tap whenever you want to start. When a run ends, the game automatically sets up your next flight and waits for your tap.
 
 - Simple one-touch flight controls.
 - A changing skyline and increasingly challenging routes.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RoundCountdown, roundImpactAt, ROUND_IMPACT_HOLD, ROUND_FADE_OUT, ROUND_REVEAL_SECONDS } from "../src/engine/countdown.js";
+import { roundImpactAt, ROUND_IMPACT_HOLD, ROUND_FADE_OUT, ROUND_REVEAL_SECONDS } from "../src/engine/countdown.js";
 import { Owl } from "../src/engine/entities/owl.js";
 
 test("impact holds the collision before fading and restarting", () => {
@@ -17,18 +17,6 @@ test("fixed-step impact completes without an extra frame from rounding", () => {
   let elapsed = 0;
   for (let i = 0; i < 33; i++) elapsed += 1 / 60;
   assert.equal(roundImpactAt(elapsed).restart, true);
-});
-
-test("countdown resets to a fresh three-second sequence", () => {
-  const countdown = new RoundCountdown();
-  assert.equal(countdown.label, "3");
-  assert.equal(countdown.advance(1), 2);
-  assert.equal(countdown.advance(1), 1);
-  assert.equal(countdown.advance(1), 0);
-  assert.equal(countdown.finished, true);
-  countdown.reset();
-  assert.equal(countdown.label, "3");
-  assert.equal(countdown.finished, false);
 });
 
 test("owl uses a coherent flap sequence, then coasts", () => {

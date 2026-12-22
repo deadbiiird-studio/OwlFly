@@ -1,3 +1,4 @@
+import { ROUND_READY_LABEL } from "../engine/countdown.js";
 import { FRACTURE, GAME, OWL } from "../core/constants.js";
 import { getTheme } from "../core/themes.js";
 import { fitBuildingSpriteHeight } from "../engine/obstacleVisualFit.js";
@@ -141,13 +142,13 @@ export class Renderer {
       });
     }
 
-    if (mode === "countdown") {
-      drawCountdownOverlay(ctx, state.countdownLabel || "3", theme);
+    if (mode === "ready" && !state.revealRemaining) {
+      drawStartOverlay(ctx, ROUND_READY_LABEL, theme);
     } else if (mode === "playing" && state.goTimer > 0) {
-      drawCountdownOverlay(ctx, "GO!", theme);
+      drawStartOverlay(ctx, "GO!", theme);
     }
 
-    if (paused && (mode === "playing" || mode === "countdown")) {
+    if (paused && (mode === "playing" || mode === "ready")) {
       drawPauseOverlay(ctx);
     }
 
@@ -442,7 +443,7 @@ function drawFractureOverlay(ctx, { theme, reducedMotion, playPhase, fracturePro
   ctx.restore();
 }
 
-function drawCountdownOverlay(ctx, label, theme) {
+function drawStartOverlay(ctx, label, theme) {
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
@@ -450,7 +451,7 @@ function drawCountdownOverlay(ctx, label, theme) {
   ctx.strokeStyle = "rgba(7,12,24,0.85)";
   ctx.lineWidth = 4;
   ctx.lineJoin = "round";
-  ctx.font = "bold 84px system-ui, sans-serif";
+  ctx.font = label === ROUND_READY_LABEL ? "bold 38px system-ui, sans-serif" : "bold 84px system-ui, sans-serif";
   ctx.strokeText(label, GAME.BASE_WIDTH / 2, 293);
   ctx.fillText(label, GAME.BASE_WIDTH / 2, 293);
   ctx.restore();
@@ -505,7 +506,7 @@ function drawOwl(ctx, owl, frames, t, reducedMotion, theme, playPhase, mode) {
   const impacted = mode === "crash";
   const frame = impacted ? frames[0] : pickOwlFrame(frames, owl, t, reducedMotion, mode);
   const x = owl.x;
-  const flightBob = mode === "countdown" && !reducedMotion
+  const flightBob = mode === "ready" && !reducedMotion
     ? Math.sin((owl.animT || 0) * Math.PI * 2) * 2.5 : 0;
   const rawY = owl.y + (OWL.RENDER_Y_OFFSET || 0) + flightBob;
   // Keep the stunned artwork in view even when the hitbox reaches a screen edge.

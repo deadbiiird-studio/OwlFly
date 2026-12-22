@@ -28,10 +28,10 @@ try {
       Object.defineProperty(proto, "resume", { configurable: true, value: () => new Promise(() => {}) });
       try { Object.defineProperty(proto, "state", { configurable: true, get: () => "suspended" }); } catch {}
     }
-    window.__countdownSeen = [];
+    window.__launchSeen = [];
     const original = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
-      if (this.canvas.id === "game" && ["3","2","1","GO!"].includes(String(text))) window.__countdownSeen.push(String(text));
+      if (this.canvas.id === "game" && ["Tap to start","GO!"].includes(String(text))) window.__launchSeen.push(String(text));
       return original.call(this, text, ...args);
     };
   });
@@ -67,8 +67,12 @@ try {
   await page.waitForTimeout(180);
   assert.ok(await departure.evaluate(el => el.getBoundingClientRect().x) < departureX, "departure moves right to left at the normalized duration");
   await page.waitForFunction(() => document.querySelector("#hud:not(.hidden)") && document.querySelector("#menu.hidden"), null, { timeout: 3000 });
-  await page.waitForFunction(() => window.__countdownSeen.includes("3"), null, { timeout: 2500 });
-  console.log("PASS " + profile + " first tap enters countdown even with stalled media and sprite loading");
+  await page.waitForFunction(() => window.__launchSeen.includes("Tap to start"), null, { timeout: 2500 });
+  await page.waitForTimeout(3600);
+  assert.equal(await page.evaluate(() => window.__launchSeen.includes("GO!")), false, "no automatic start");
+  await page.locator("#game").tap();
+  await page.waitForFunction(() => window.__launchSeen.includes("GO!"), null, { timeout: 2500 });
+  console.log("PASS " + profile + " Fly enters ready state even with stalled media and sprite loading");
   await held.abort().catch(() => {});
   await page.unrouteAll({ behavior: "ignoreErrors" });
   // Warm navigation and accessibility path in the same context, preserving storage.
@@ -79,7 +83,9 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem("owlfly_qa_sentinel")), "kept");
   await page.locator("#startBtn").tap();
   await page.waitForFunction(() => document.querySelector("#hud:not(.hidden)") && document.querySelector("#menu.hidden"), null, { timeout: 2000 });
-  await page.waitForFunction(() => window.__countdownSeen.includes("3"), null, { timeout: 2500 });
+  await page.waitForFunction(() => window.__launchSeen.includes("Tap to start"), null, { timeout: 2500 });
+  await page.locator("#game").tap();
+  await page.waitForFunction(() => window.__launchSeen.includes("GO!"), null, { timeout: 2500 });
   assert.deepEqual(errors, []);
   console.log("PASS warm reload, saved storage, reduced-motion touch and no uncaught runtime exceptions");
 } finally {
