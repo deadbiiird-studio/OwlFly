@@ -138,15 +138,18 @@ public class StoreAssetsTest {
             // Require the actual sprite to be within the viewport, not a specific animation timestamp.
             waitFor(scenario, "(()=>{const r=document.querySelector('.menuFlightOwl').getBoundingClientRect();return r.width>0 && r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight;})()");
             capture("01-menu");
-            // Observe the real countdown draw calls, just as the browser smoke
+            // Observe the real ready prompt draw calls, just as the browser smoke
             // test does. Do not change the output, timing, physics or score.
             evaluate(scenario, "(()=>{window.__owlflyStoreTrace=[];const p=CanvasRenderingContext2D.prototype,f=p.fillText;" +
-                "p.fillText=function(label,...args){if(this.canvas.id==='game'&&['3','2','1','GO!'].includes(String(label))){" +
+                "p.fillText=function(label,...args){if(this.canvas.id==='game'&&['Tap to start','GO!'].includes(String(label))){" +
                 "const t=window.__owlflyStoreTrace;if(t[t.length-1]!==String(label))t.push(String(label));}return f.call(this,label,...args);};return true;})()");
             tap(scenario, "#startBtn");
-            waitFor(scenario, "document.querySelector('#flightMenuBtn') && !document.querySelector('#hud').classList.contains('hidden') && document.querySelector('#menu').classList.contains('hidden') && window.__owlflyStoreTrace.includes('3')");
+            waitFor(scenario, "document.querySelector('#flightMenuBtn') && !document.querySelector('#hud').classList.contains('hidden') && document.querySelector('#menu').classList.contains('hidden') && window.__owlflyStoreTrace.includes('Tap to start')");
             capture("02-countdown");
-            Log.i("OwlFlyStoreAssets", "PASS Fly entered countdown");
+            Log.i("OwlFlyStoreAssets", "PASS Fly entered ready state");
+            SystemClock.sleep(3600);
+            assertEquals("Ready does not start automatically", "false", evaluate(scenario, "window.__owlflyStoreTrace.includes('GO!')"));
+            tap(scenario, "#game");
             waitFor(scenario, "window.__owlflyStoreTrace.includes('GO!')");
             // Keep the owl airborne long enough for the first obstacles to enter.
             for (int i = 0; i < 4; i++) {
@@ -155,10 +158,10 @@ public class StoreAssetsTest {
             }
             capture("03-flight");
             Log.i("OwlFlyStoreAssets", "PASS gameplay received native touches");
-            // Let the round end naturally; automatic restart must produce a fresh countdown.
-            waitFor(scenario, "window.__owlflyStoreTrace.lastIndexOf('3') > window.__owlflyStoreTrace.indexOf('GO!')");
+            // Let the round end naturally; automatic restart must produce a new ready state.
+            waitFor(scenario, "window.__owlflyStoreTrace.lastIndexOf('Tap to start') > window.__owlflyStoreTrace.indexOf('GO!')");
             capture("04-restart");
-            Log.i("OwlFlyStoreAssets", "PASS automatic restart countdown");
+            Log.i("OwlFlyStoreAssets", "PASS automatic restart waits for player");
             tap(scenario, "#flightMenuBtn");
             waitFor(scenario, menuReady);
             Log.i("OwlFlyStoreAssets", "PASS Home returned to menu");
