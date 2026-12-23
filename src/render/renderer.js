@@ -1,5 +1,3 @@
-import { getJourneyCity } from "../core/journeyCities.js";
-import { drawJourneyCity, journeyWeatherTheme, drawJourneyWeather } from "./journeyScenery.js";
 import { ROUND_READY_LABEL } from "../engine/countdown.js";
 import { FRACTURE, GAME, OWL } from "../core/constants.js";
 import { getTheme } from "../core/themes.js";
@@ -92,7 +90,7 @@ export class Renderer {
     if (!ctx) return;
 
     const reducedMotion = !!settings?.reducedMotion;
-    if (!reducedMotion && mode !== "crash" && mode !== "arrival" && !paused) {
+    if (!reducedMotion && mode !== "crash" && !paused) {
       this._time += 1 / 60;
     }
 
@@ -107,52 +105,22 @@ export class Renderer {
     ctx.scale(sx, sy);
     ctx.imageSmoothingEnabled = true;
 
-    const skyTheme=state.journey ? journeyWeatherTheme(theme,state.skySnapshot) : theme;
-    drawSky(ctx, t, skyTheme);
-    drawAmbientClouds(ctx, t, skyTheme);
+    drawSky(ctx, t, theme);
+    drawAmbientClouds(ctx, t, theme);
     drawFarGlow(ctx, theme);
     drawCityDepthLayers(ctx, t, theme, reducedMotion);
     drawGround(ctx, t, theme);
-    if(state.journey){
-      drawJourneyCity(ctx,getJourneyCity(state.journey.route),state.journey.distanceM);
-      drawJourneyWeather(ctx,state.skySnapshot,t,reducedMotion);
-    }
-    if (mode === "playing" && state.journey?.arrivalVisible) {
-      const x = state.journey.arrivalX;
-      ctx.save();
-      ctx.strokeStyle = "#ffe49c";
-      ctx.lineWidth = 3;
-      ctx.setLineDash([7, 10]);
-      ctx.beginPath();
-      ctx.moveTo(x, 110);
-      ctx.lineTo(x, GAME.BASE_HEIGHT - 55);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#ffe49c";
-      ctx.font = "bold 15px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText("ARRIVAL", x, 100);
-      ctx.restore();
-    }
 
     for (const obstacle of spawner.active) {
       if (!obstacle?.active) continue;
-      if(obstacle.getSkyweaveGeometry) drawSkyweaveHazard(ctx,obstacle,this.obstacleSprites,theme);
-      else drawObstaclePair(ctx, obstacle, this.obstacleSprites, t, reducedMotion, theme);
-      if ((mode === "playing" || mode === "crash") && !reducedMotion && !this.debugCollision && !obstacle.formation?.maneuver) {
+      drawObstaclePair(ctx, obstacle, this.obstacleSprites, t, reducedMotion, theme);
+      if ((mode === "playing" || mode === "crash") && !reducedMotion && !this.debugCollision) {
         drawCloudTailDip(ctx, obstacle, owl, theme);
       }
     }
 
     if (Array.isArray(rewards) && rewards.length) {
       drawRewards(ctx, rewards, this.rewardSprite, t, reducedMotion, theme, playPhase);
-    }
-
-    for(const pickup of state.journey?.pickups ?? []) {
-      ctx.save();ctx.translate(pickup.x,pickup.y);
-      ctx.strokeStyle="#071427";ctx.lineWidth=4;ctx.fillStyle="#fff0b1";
-      ctx.beginPath();ctx.moveTo(0,-11);ctx.lineTo(7,0);ctx.lineTo(0,11);ctx.lineTo(-7,0);ctx.closePath();ctx.stroke();ctx.fill();
-      ctx.fillStyle="#ffe1a1";ctx.fillRect(-1,-15,2,5);ctx.restore();
     }
 
     const owlFrames = playPhase === "glide" ? this.glideOwlFrames : this.owlFrames;
@@ -279,39 +247,6 @@ function drawCloudTailDip(ctx, obstacle, owl, theme) {
   ctx.bezierCurveTo(x - 17, baseY - 18, x - 48, baseY - 28, x - 76, baseY - 14);
   ctx.closePath();
   ctx.fill();
-  ctx.restore();
-}
-
-function drawSkyweaveHazard(ctx,obstacle,sprites,theme){
-  const g=obstacle.getSkyweaveGeometry(),rects=obstacle.getRects();
-  const cloud=sprites.clouds[g.cloudSprite],building=sprites.buildings[g.buildingSprite];
-  if(g.clouds.length){
-    if(isImgReady(cloud)) for(const b of g.clouds)ctx.drawImage(cloud,b.x,b.y,b.w,b.h);
-    else drawFallbackHazardBands(ctx,rects.top.bands,"#8b9fbc");
-  }
-  if(g.building){
-    if(isImgReady(building))ctx.drawImage(building,g.building.x,g.building.y,g.building.w,g.building.h);
-    else drawFallbackHazardBands(ctx,rects.bottom.bands,theme?.ground?.silhouette||"#261724");
-  }
-  if(g.ufo) drawSkyweaveUfo(ctx,g.ufo);
-}
-
-function drawSkyweaveUfo(ctx,{dome,hull}){
-  ctx.save();
-  function ellipse(part, fill, stroke){
-    ctx.beginPath();ctx.ellipse(part.cx,part.cy,part.rx,part.ry,0,0,Math.PI*2);
-    ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();
-  }
-  const canopy=ctx.createLinearGradient(0,dome.cy-dome.ry,0,dome.cy+dome.ry);
-  canopy.addColorStop(0,"#e2fbff");canopy.addColorStop(.35,"#68cad7");canopy.addColorStop(1,"#325c80");
-  ellipse(dome,canopy,"#16374e");
-  const metal=ctx.createLinearGradient(0,hull.cy-hull.ry,0,hull.cy+hull.ry);
-  metal.addColorStop(0,"#e8e8dc");metal.addColorStop(.42,"#9da7b6");metal.addColorStop(.55,"#49586c");metal.addColorStop(1,"#28394e");
-  ellipse(hull,metal,"#152133");
-  ctx.fillStyle="#93f3e9";
-  for(const dx of [-29,-15,0,15,29]){
-    ctx.beginPath();ctx.ellipse(hull.cx+dx,hull.cy+4,3.3,2.5,0,0,Math.PI*2);ctx.fill();
-  }
   ctx.restore();
 }
 

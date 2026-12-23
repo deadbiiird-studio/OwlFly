@@ -8,24 +8,18 @@ export class HudUI {
     this._onToggleMute = null;
   }
 
-  show({ muted = false, best = 0, journey = null, pickupTotal = 0, skyLabel = "", onToggleMute, onMenu } = {}) {
+  show({ muted = false, best = 0, onToggleMute, onMenu } = {}) {
     clearTimeout(this._toastTimer);
     this._onToggleMute = onToggleMute || null;
 
     this.el.classList.remove("hidden");
     this.el.innerHTML = `
       <div class="hudBar">
-        ${journey ? `<div class="journeyHud">
-          <strong>${journey.name}</strong>
-          <progress id="journeyProgress" aria-label="Route progress" max="${journey.distanceM}" value="0"></progress>
-          <span id="journeyDistance">0 / ${journey.distanceM} m</span>
-          ${pickupTotal ? `<span id="journeyDrift">◇ 0 / ${pickupTotal}</span>` : ""}
-          ${skyLabel ? `<small class="journeySkyLabel">${skyLabel}</small>` : ""}
-        </div>` : `<div class="hudScore">
+        <div class="hudScore">
           <span class="hudLabel">Score</span>
           <strong class="scorePill" id="scorePill">0</strong>
           <span class="hudLabel" id="bestScore" aria-label="Best score">Best ${best}</span>
-        </div>`}
+        </div>
 
         <div class="hudActions">
           <button type="button" class="hudIconBtn hudHomeBtn" id="flightMenuBtn" aria-label="Return to menu">
@@ -49,22 +43,6 @@ export class HudUI {
 
     this._muteBtn?.addEventListener("click", () => this._onToggleMute?.());
     this.el.querySelector("#flightMenuBtn")?.addEventListener("click", () => onMenu?.());
-  }
-
-  setJourneyProgress(distance, target) {
-    const progress = this.el.querySelector("#journeyProgress");
-    const label = this.el.querySelector("#journeyDistance");
-    if (!progress || !label) return;
-    const whole = Math.min(target, Math.floor(distance));
-    if (progress.value !== whole) {
-      progress.value = whole;
-      label.textContent = `${whole} / ${target} m`;
-    }
-  }
-
-  setJourneyDrift(count,total) {
-    const label=this.el.querySelector("#journeyDrift");
-    if(label)label.textContent=`◇ ${count} / ${total}`;
   }
 
   setScore(score) {

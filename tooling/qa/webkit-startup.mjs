@@ -31,7 +31,7 @@ try {
     window.__launchSeen = [];
     const original = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function(text, ...args) {
-      if (this.canvas.id === "game" && ["Tap to start","GO!"].includes(String(text))) window.__launchSeen.push(String(text));
+      if (this.canvas.id === "game" && ["Tap to fly","GO!"].includes(String(text))) window.__launchSeen.push(String(text));
       return original.call(this, text, ...args);
     };
   });
@@ -66,9 +66,8 @@ try {
   const departureX = await departure.evaluate(el => el.getBoundingClientRect().x);
   await page.waitForTimeout(180);
   assert.ok(await departure.evaluate(el => el.getBoundingClientRect().x) < departureX, "departure moves right to left at the normalized duration");
-  await page.locator("#journeyEndless").tap({ timeout: 12000 });
   await page.waitForFunction(() => document.querySelector("#hud:not(.hidden)") && document.querySelector("#menu.hidden"), null, { timeout: 3000 });
-  await page.waitForFunction(() => window.__launchSeen.includes("Tap to start"), null, { timeout: 2500 });
+  await page.waitForFunction(() => window.__launchSeen.includes("Tap to fly"), null, { timeout: 2500 });
   await page.waitForTimeout(3600);
   assert.equal(await page.evaluate(() => window.__launchSeen.includes("GO!")), false, "no automatic start");
   await page.locator("#game").tap();
@@ -83,9 +82,8 @@ try {
   await page.locator("#startBtn").waitFor({ state: "visible", timeout: 12000 });
   assert.equal(await page.evaluate(() => localStorage.getItem("owlfly_qa_sentinel")), "kept");
   await page.locator("#startBtn").tap();
-  await page.locator("#journeyEndless").tap({ timeout: 12000 });
   await page.waitForFunction(() => document.querySelector("#hud:not(.hidden)") && document.querySelector("#menu.hidden"), null, { timeout: 2000 });
-  await page.waitForFunction(() => window.__launchSeen.includes("Tap to start"), null, { timeout: 2500 });
+  await page.waitForFunction(() => window.__launchSeen.includes("Tap to fly"), null, { timeout: 2500 });
   await page.locator("#game").tap();
   await page.waitForFunction(() => window.__launchSeen.includes("GO!"), null, { timeout: 2500 });
   assert.deepEqual(errors, []);

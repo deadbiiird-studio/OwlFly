@@ -141,12 +141,10 @@ public class StoreAssetsTest {
             // Observe the real ready prompt draw calls, just as the browser smoke
             // test does. Do not change the output, timing, physics or score.
             evaluate(scenario, "(()=>{window.__owlflyStoreTrace=[];const p=CanvasRenderingContext2D.prototype,f=p.fillText;" +
-                "p.fillText=function(label,...args){if(this.canvas.id==='game'&&['Tap to start','GO!'].includes(String(label))){" +
+                "p.fillText=function(label,...args){if(this.canvas.id==='game'&&['Tap to fly','GO!'].includes(String(label))){" +
                 "const t=window.__owlflyStoreTrace;if(t[t.length-1]!==String(label))t.push(String(label));}return f.call(this,label,...args);};return true;})()");
             tap(scenario, "#startBtn");
-            waitFor(scenario, "document.querySelector('#journeyEndless') && !document.querySelector('#journeyPanel').classList.contains('hidden')");
-            tap(scenario, "#journeyEndless");
-            waitFor(scenario, "document.querySelector('#flightMenuBtn') && !document.querySelector('#hud').classList.contains('hidden') && document.querySelector('#menu').classList.contains('hidden') && window.__owlflyStoreTrace.includes('Tap to start')");
+            waitFor(scenario, "document.querySelector('#flightMenuBtn') && !document.querySelector('#hud').classList.contains('hidden') && document.querySelector('#menu').classList.contains('hidden') && window.__owlflyStoreTrace.includes('Tap to fly')");
             capture("02-countdown");
             Log.i("OwlFlyStoreAssets", "PASS Fly entered ready state");
             SystemClock.sleep(3600);
@@ -161,7 +159,7 @@ public class StoreAssetsTest {
             capture("03-flight");
             Log.i("OwlFlyStoreAssets", "PASS gameplay received native touches");
             // Let the round end naturally; automatic restart must produce a new ready state.
-            waitFor(scenario, "window.__owlflyStoreTrace.lastIndexOf('Tap to start') > window.__owlflyStoreTrace.indexOf('GO!')");
+            waitFor(scenario, "window.__owlflyStoreTrace.lastIndexOf('Tap to fly') > window.__owlflyStoreTrace.indexOf('GO!')");
             capture("04-restart");
             Log.i("OwlFlyStoreAssets", "PASS automatic restart waits for player");
             tap(scenario, "#flightMenuBtn");

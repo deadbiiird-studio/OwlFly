@@ -81,7 +81,7 @@ function readyHarness(h) {
     input: h.input, owl, state, foreground: true, needsResume: false,
     hardResetRun() { owl.reset(); state.paused = false; state.invulnTimer = 0; },
     scoring: { reset() {}, best: 0 },
-    uiMenu: { hide() {} }, uiJourney: { hide() {} }, uiOver: { hide() {} },
+    uiMenu: { hide() {} }, uiOver: { hide() {} },
     uiHud: { show() {}, setScore() {} },
     settings: {}, runEarned: [], runUnlockedThemes: [],
     ROUND_REVEAL_SECONDS, roundImpactAt,

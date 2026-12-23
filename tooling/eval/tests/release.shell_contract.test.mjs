@@ -42,12 +42,9 @@ test("release shell: manifest icon references resolve", () => {
   }
 });
 
-test("release shell: only a prepared, integrity-checked release can serve offline", () => {
-  const sw=read("web/sw.js"), prepare=read("tooling/prepare-pages.mjs");
-  assert.match(sw,/skipWaiting\(\)/);assert.match(sw,/clients\.claim\(\)/);
-  assert.match(sw,/__OWLFLY_RELEASE__/);assert.match(sw,/digestHex\(response\.clone\(\)\)!==entry.sha256/);
-  assert.match(sw,/try\{return await fetch\(event.request\);\}/);
-  assert.match(sw,/ownRequest\(url\)/);
-  assert.match(prepare,/createHash\("sha256"\)/);
-  assert.match(prepare,/offline-manifest\.json/);
+test("release shell: service worker stays cache-safe until asset precache is explicit", () => {
+  const sw = read("web/sw.js");
+  assert.match(sw, /skipWaiting\(\)/, "service worker should activate cleanly");
+  assert.match(sw, /clients\.claim\(\)/, "service worker should claim clients cleanly");
+  assert.doesNotMatch(sw, /cache\.addAll|precache|CACHE_NAME/i, "do not silently precache stale asset paths");
 });
