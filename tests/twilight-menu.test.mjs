@@ -58,6 +58,11 @@ test("Public website keeps its guide, policy and player entry while sharing Twil
 test("candidate verification and live deployment audit are separate gates", () => {
   const audit = read(".github/workflows/public-site-audit.yml");
   assert.match(audit, /pull_request:/);
+  // Both candidate and deployed-site checks must use the current player prompt.
+  const ready = read("src/engine/countdown.js").match(/ROUND_READY_LABEL = "[^"]+"/)?.[0];
+  assert.ok(ready);
+  assert.equal(audit.split(ready).length - 1, 2);
+  assert.doesNotMatch(audit, /Tap to start|tap-to-start/);
   assert.doesNotMatch(audit, /^  push:/m);
   assert.match(audit, /candidate:\s+if: github.event_name == 'pull_request'/);
   assert.match(audit, /github.event.workflow_run.conclusion == 'success'/);

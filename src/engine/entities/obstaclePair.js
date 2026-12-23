@@ -1,4 +1,4 @@
-import { GAME, OBSTACLE } from "../../core/constants.js";
+import { GAME, OBSTACLE, OWL } from "../../core/constants.js";
 import { BUILDING_COLLISION_PROFILES, CLOUD_COLLISION_PROFILES } from "../obstacleCollisionProfiles.js";
 import {
   BUILDING_GAP_VISUAL_REACH,
@@ -483,4 +483,33 @@ export class ObstaclePair {
     const center = this.topH + this.gap / 2 + (this.cloudOffsetY ?? 0) / 2;
     return this.tower ? Math.min(center, this.tower.roofY - this.gap / 2) : center;
   }
+}
+
+// One predictable UFO accompanies each existing cloudless tower. The visible
+// cone and gameplay test share this geometry; ordinary clouds have no UFO.
+export function getUfoEncounter(obstacle, score = 0) {
+  if (!obstacle?.active || !obstacle.tower) return null;
+  const speed = Math.max(1, obstacle.speed);
+  const x = obstacle.x + OBSTACLE.WIDTH / 2 + 10 * Math.sin(obstacle.cloudAge * 2);
+  const lead = (x - OWL.X) / speed;
+  const tier = Math.min(1, Math.max(0, score) / 100);
+  const phase = obstacle.passed || lead > 1.05 || lead < -0.24
+    ? "patrol" : lead > 0.45 ? "warning" : "beam";
+  const top = 110;
+  // Preserve at least 128 logical pixels beneath the beam and above the
+  // tower's highest roof, even at maximum difficulty.
+  const bottom = Math.min(obstacle.tower.roofY - 128, 285 + 75 * tier);
+  return { x, top, bottom, nearHalf: 15, farHalf: 36 + 12 * tier, phase,
+    frame: Math.floor(obstacle.cloudAge * 8) % 4 };
+}
+
+export function ufoBeamContains(circle, encounter) {
+  if (!encounter || encounter.phase !== "beam" || encounter.bottom <= encounter.top) return false;
+  const { cx, cy } = circle;
+  if (cy < encounter.top || cy > encounter.bottom) return false;
+  const p = (cy - encounter.top) / (encounter.bottom - encounter.top);
+  const half = encounter.nearHalf + (encounter.farHalf - encounter.nearHalf) * p;
+  // A graze at the visual edge is forgiven: capture requires the owl's
+  // collision-circle center to enter the illuminated shape.
+  return Math.abs(cx - encounter.x) <= half;
 }
