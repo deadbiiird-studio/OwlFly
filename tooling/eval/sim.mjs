@@ -3,6 +3,7 @@ import { WORLD, OWL, GAME } from "../../src/core/constants.js";
 import { RNG } from "../../src/core/rng.js";
 import { Difficulty } from "../../src/engine/difficulty.js";
 import { circleAabbIntersect } from "../../src/engine/collision.js";
+import { getUfoEncounter, ufoBeamContains } from "../../src/engine/entities/obstaclePair.js";
 import { Spawner } from "../../src/systems/spawner.js";
 import { makeBot, makeController } from "./bots.mjs";
 
@@ -220,6 +221,17 @@ export function runOne(seed, options) {
         });
       }
 
+    }
+
+    if (spawner.active.some(o => ufoBeamContains(c, getUfoEncounter(o, score)))) {
+      death = "ufo_beam";
+      elapsed += dt;
+      break;
+    }
+
+    for (const o of spawner.active) {
+      if (!o.active) continue;
+      const rects = o.getRects();
       if (!o.passed && o.x + rects.top.w < c.cx - c.r) {
         o.passed = true;
         score += 1;

@@ -2002,6 +2002,46 @@ function roundImpactAt(elapsed) {
   return { fade, restart: t + 1e-9 >= ROUND_IMPACT_HOLD + ROUND_FADE_OUT };
 }
 
+// Capture replaces the normal impact fade only for an active tractor beam.
+// All timings use the existing fixed-step clock, not wall-clock time.
+const UFO_PULL_SECONDS = 0.50;
+const UFO_TRANSIT_SECONDS = 0.28;
+const UFO_RELEASE_SECONDS = 0.65;
+const UFO_DEPART_SECONDS = 0.24;
+
+const ufoEase = p => { p = Math.max(0, Math.min(1, p)); return p * p * (3 - 2 * p); };
+const ufoMix = (a, b, p) => a + (b - a) * p;
+function ufoCaptureAt(capture, elapsed) {
+  const { encounter, fromX, fromY, startX, startY } = capture;
+  const t = Math.max(0, elapsed);
+  const transitEnd = UFO_PULL_SECONDS + UFO_TRANSIT_SECONDS;
+  const releaseEnd = transitEnd + UFO_RELEASE_SECONDS;
+  const end = releaseEnd + UFO_DEPART_SECONDS;
+  const reset = t + 1e-9 >= transitEnd;
+  const done = t + 1e-9 >= end;
+  const base = { ...encounter, frame: Math.floor(t * 8) % 4 };
+  if (t < UFO_PULL_SECONDS) {
+    const p = ufoEase(t / UFO_PULL_SECONDS);
+    return { reset, done, ship: { ...base, phase: "beam" },
+      owl: { x: ufoMix(fromX, encounter.x, p), y: ufoMix(fromY, encounter.top, p),
+        scale: 1 - 0.82 * p, frame: Math.min(3, Math.floor(t / UFO_PULL_SECONDS * 4)) } };
+  }
+  if (!reset) {
+    const p = ufoEase((t - UFO_PULL_SECONDS) / UFO_TRANSIT_SECONDS);
+    return { reset, done, ship: { ...base, x: ufoMix(encounter.x, startX, p), phase: "patrol" }, owl: null };
+  }
+  if (t < releaseEnd) {
+    const q = Math.max(0, (t - transitEnd) / UFO_RELEASE_SECONDS);
+    const p = ufoEase(q);
+    return { reset, done, ship: { ...base, x: startX, bottom: startY + 18, phase: "beam" },
+      owl: { x: startX, y: ufoMix(encounter.top, startY, p),
+        scale: 0.18 + 0.82 * p, frame: 4 + Math.min(3, Math.floor(q * 4)) } };
+  }
+  const p = ufoEase((t - releaseEnd) / UFO_DEPART_SECONDS);
+  return { reset, done, ship: { ...base, x: startX, top: ufoMix(encounter.top, -16, p), phase: "patrol" },
+    owl: { x: startX, y: startY, scale: 1, frame: 7 } };
+}
+
 
 // ===== FILE: src/engine/gameLoop.js =====
 
@@ -2761,6 +2801,34 @@ class ObstaclePair {
   }
 }
 
+// One predictable UFO accompanies each existing cloudless tower. The visible
+// cone and gameplay test share this geometry; ordinary clouds have no UFO.
+function getUfoEncounter(obstacle, score = 0) {
+  if (!obstacle?.active || !obstacle.tower) return null;
+  const speed = Math.max(1, obstacle.speed);
+  const x = obstacle.x + OBSTACLE.WIDTH / 2 + 10 * Math.sin(obstacle.cloudAge * 2);
+  const lead = (x - OWL.X) / speed;
+  const tier = Math.min(1, Math.max(0, score) / 100);
+  const phase = obstacle.passed || lead > 1.05 || lead < -0.24
+    ? "patrol" : lead > 0.45 ? "warning" : "beam";
+  const top = 110;
+  // Preserve at least 128 logical pixels beneath the beam and above the
+  // tower's highest roof, even at maximum difficulty.
+  const bottom = Math.min(obstacle.tower.roofY - 128, 285 + 75 * tier);
+  return { x, top, bottom, nearHalf: 15, farHalf: 36 + 12 * tier, phase,
+    frame: Math.floor(obstacle.cloudAge * 8) % 4 };
+}
+function ufoBeamContains(circle, encounter) {
+  if (!encounter || encounter.phase !== "beam" || encounter.bottom <= encounter.top) return false;
+  const { cx, cy } = circle;
+  if (cy < encounter.top || cy > encounter.bottom) return false;
+  const p = (cy - encounter.top) / (encounter.bottom - encounter.top);
+  const half = encounter.nearHalf + (encounter.farHalf - encounter.nearHalf) * p;
+  // A graze at the visual edge is forgiven: capture requires the owl's
+  // collision-circle center to enter the illuminated shape.
+  return Math.abs(cx - encounter.x) <= half;
+}
+
 
 // ===== FILE: src/systems/scoring.js =====
 
@@ -3376,6 +3444,8 @@ class Renderer {
     this.owlFrames = [null, null, null];
     this.glideOwlFrames = [null, null, null];
     this.rewardSprite = null;
+    this.ufoSheet = null;
+    this.captureOwlSheet = null;
     this.obstacleSprites = {
       clouds: [],
       buildings: [],
@@ -3391,6 +3461,14 @@ class Renderer {
 
   setGlideOwlFrames(frame0, frame1, frame2) {
     this.glideOwlFrames = [frame0 || null, frame1 || null, frame2 || null];
+  }
+
+  setUfoSheet(sprite) {
+    this.ufoSheet = sprite || null;
+  }
+
+  setCaptureOwlSheet(sprite) {
+    this.captureOwlSheet = sprite || null;
   }
 
   setRewardSprite(sprite) {
@@ -3464,7 +3542,19 @@ class Renderer {
     }
 
     const owlFrames = playPhase === "glide" ? this.glideOwlFrames : this.owlFrames;
-    drawOwl(ctx, owl, owlFrames, t, reducedMotion, theme, playPhase, mode);
+    const capture = mode === "capture" ? state.capture?.visual : null;
+    if (capture) {
+      drawUfo(ctx, capture.ship, this.ufoSheet, reducedMotion);
+      if (capture.owl) drawUfoOwl(ctx, capture.owl, this.captureOwlSheet, owlFrames, t, theme);
+    } else {
+      if (mode === "playing" || mode === "crash") {
+        for (const obstacle of spawner.active) {
+          const encounter = getUfoEncounter(obstacle, state.scoring?.score ?? 0);
+          if (encounter) drawUfo(ctx, encounter, this.ufoSheet, reducedMotion, this.debugCollision);
+        }
+      }
+      drawOwl(ctx, owl, owlFrames, t, reducedMotion, theme, playPhase, mode);
+    }
 
     if (this.debugCollision && mode === "playing") {
       drawCollisionDebug(ctx, owl, spawner);
@@ -3499,6 +3589,91 @@ class Renderer {
 
     ctx.restore();
   }
+}
+
+// The 640×480 sheet has twelve registered 160×160 cells: patrol, warning,
+// active. Beam artwork is stretched and clipped to the actual encounter cone.
+function ufoConePath(ctx, ufo) {
+  ctx.beginPath();
+  ctx.moveTo(ufo.x - ufo.nearHalf, ufo.top);
+  ctx.lineTo(ufo.x + ufo.nearHalf, ufo.top);
+  ctx.lineTo(ufo.x + ufo.farHalf, ufo.bottom);
+  ctx.lineTo(ufo.x - ufo.farHalf, ufo.bottom);
+  ctx.closePath();
+}
+
+function drawUfo(ctx, ufo, sheet, reducedMotion, debug = false) {
+  const col = reducedMotion ? 0 : ufo.frame;
+  const active = ufo.phase === "beam" && ufo.bottom > ufo.top;
+  const row = active ? 2 : ufo.phase === "warning" ? 1 : 0;
+  const loaded = isImgReady(sheet);
+  if (active) {
+    ctx.save();
+    ufoConePath(ctx, ufo);
+    ctx.clip();
+    const glow = ctx.createLinearGradient(0, ufo.top, 0, ufo.bottom);
+    glow.addColorStop(0, "rgba(171,255,241,0.72)");
+    glow.addColorStop(1, "rgba(89,220,214,0.38)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(ufo.x-ufo.farHalf, ufo.top, ufo.farHalf*2, ufo.bottom-ufo.top);
+    if (loaded) {
+      ctx.globalAlpha = 0.58;
+      ctx.drawImage(sheet, col*160+33, 2*160+104, 94, 46,
+        ufo.x-ufo.farHalf, ufo.top, ufo.farHalf*2, ufo.bottom-ufo.top);
+    }
+    ctx.restore();
+    if (debug) {
+      ctx.save();
+      ufoConePath(ctx,ufo);
+      ctx.strokeStyle = "#7effdf";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Keep identical hull anchoring across phases. Include the warning glow
+  // under the hull only in the warning row.
+  const h = row === 1 ? 94 : 84;
+  const hullY = ufo.top - 70;
+  if (loaded) {
+    ctx.drawImage(sheet, col*160+15, row*160+24, 130, h,
+      ufo.x-54, hullY, 108, h*70/84);
+  } else {
+    // A missing optional PNG cannot make a lethal beam invisible.
+    ctx.save();
+    ctx.fillStyle = "#39455c";
+    ctx.strokeStyle = "#151b2b";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(ufo.x, ufo.top-25, 50, 20, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#dfc695";
+    ctx.beginPath();
+    ctx.ellipse(ufo.x, ufo.top-44, 25, 22, 0, Math.PI, 2*Math.PI);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = row === 0 ? "#ffc56b" : "#94fff0";
+    for (const dx of [-26,0,26]) {
+      ctx.beginPath(); ctx.arc(ufo.x+dx,ufo.top-25,4,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawUfoOwl(ctx, pose, sheet, normalFrames, t, theme) {
+  ctx.save();
+  ctx.translate(pose.x, pose.y);
+  ctx.scale(pose.scale, pose.scale);
+  if (isImgReady(sheet)) {
+    const col = pose.frame % 4, row = Math.floor(pose.frame / 4);
+    const size = OWL.RENDER_W * 1.15;
+    ctx.drawImage(sheet, col*160, row*160, 160, 160, -size/2, -size/2, size, size);
+  } else {
+    drawOwl(ctx, { x: 0, y: 0, rot: 0, animT: t }, normalFrames, t, true, theme, "normal", "playing");
+  }
+  ctx.restore();
 }
 
 function readCollisionDebugFlag() {
@@ -5011,6 +5186,7 @@ class GameOverUI {
 
 
 
+
 function clamp01(x) {
   return Math.max(0, Math.min(1, x));
 }
@@ -5226,7 +5402,11 @@ async function preloadSprites(renderer) {
     renderer.setGlideOwlFrames(...owl);
   }));
   const reward = loadOptionalImage(rewardSpriteCandidates()).then(sprite => renderer.setRewardSprite(sprite));
-  await Promise.all([hazards, flight, reward]);
+  const ufo = loadOptionalImage(assetCandidates("assets/obstacles/ufo/ufo-sheet.png"))
+    .then(sprite => renderer.setUfoSheet(sprite));
+  const captureOwl = loadOptionalImage(assetCandidates("assets/sprites/owl-ufo-sheet.png"))
+    .then(sprite => renderer.setCaptureOwlSheet(sprite));
+  await Promise.all([hazards, flight, reward, ufo, captureOwl]);
 }
 function boot() {
   if (window.__owlfly_booted) return;
@@ -5323,6 +5503,7 @@ hit: audioCandidates("hit.wav"),
     goTimer: 0,
     roundFade: 0,
     impactElapsed: 0,
+    capture: null,
     revealRemaining: 0,
     paused: false,
     playPhase: "normal",
@@ -5432,7 +5613,7 @@ hit: audioCandidates("hit.wav"),
       clearTimeout(introTimer);
        music.stop();
       audio.setActive(false);
-      if (state.mode === "playing" || state.mode === "ready" || state.mode === "crash") {
+      if (state.mode === "playing" || state.mode === "ready" || state.mode === "crash" || state.mode === "capture") {
         needsResume = true;
         state.paused = true;
       }
@@ -5441,7 +5622,7 @@ hit: audioCandidates("hit.wav"),
     }
     loop.start();
     loop.setPaused(state.paused);
-    if (needsResume && (state.mode === "playing" || state.mode === "ready" || state.mode === "crash")) {
+    if (needsResume && (state.mode === "playing" || state.mode === "ready" || state.mode === "crash" || state.mode === "capture")) {
       resumePanel.classList.remove("hidden");
     } else {
       needsResume = false;
@@ -5592,15 +5773,18 @@ hit: audioCandidates("hit.wav"),
     beginReady(false);
   }
 
-  function beginReady(automatic) {
+  function beginReady(automatic, reveal = automatic, alreadyReset = false) {
     input.requireFreshPress();
-    hardResetRun();
-    scoring.reset();
+    if (!alreadyReset) {
+      hardResetRun();
+      scoring.reset();
+    }
+    state.capture = null;
     state.goTimer = 0;
     state.mode = "ready";
     state.impactElapsed = 0;
-    state.revealRemaining = automatic ? ROUND_REVEAL_SECONDS : 0;
-    state.roundFade = automatic ? 1 : 0;
+    state.revealRemaining = reveal ? ROUND_REVEAL_SECONDS : 0;
+    state.roundFade = reveal ? 1 : 0;
 
     runEarned = [];
     runUnlockedThemes = [];
@@ -5624,6 +5808,7 @@ hit: audioCandidates("hit.wav"),
   function toMenu(optionsOnly = false) {
     menuOptions = optionsOnly;
     state.mode = "menu";
+    state.capture = null;
     needsResume = false;
     resumePanel.classList.add("hidden");
     loop.setPaused(false);
@@ -5852,16 +6037,8 @@ hit: audioCandidates("hit.wav"),
     // One authoritative collision and score receipt per run.
     if (!owl.alive) return;
     owl.kill();
-    scoring.onCrash();
+    recordRunEnd();
     playSfx("hit", { gain: 1.0 });
-
-    handleProgress({ type: "run_end", score: scoring.score });
-
-    if (profileDirty) {
-      saveProfile(profile);
-      profileDirty = false;
-    }
-
     state.mode = "crash";
     state.paused = false;
     applyMusicState();
@@ -5870,6 +6047,50 @@ hit: audioCandidates("hit.wav"),
     input.requireFreshPress();
     loop.setPaused(false);
     uiHud.setBest(scoring.best);
+  }
+
+  function recordRunEnd() {
+    scoring.onCrash();
+    handleProgress({ type: "run_end", score: scoring.score });
+    if (profileDirty) {
+      saveProfile(profile);
+      profileDirty = false;
+    }
+  }
+
+  function beginUfoCapture(encounter) {
+    if (!owl.alive || state.mode !== "playing") return;
+    const start = new Owl();
+    const capture = { encounter: { ...encounter }, fromX: owl.x, fromY: owl.y,
+      startX: start.x, startY: start.y, elapsed: 0, resetApplied: false };
+    capture.visual = ufoCaptureAt(capture, 0);
+    owl.kill();
+    recordRunEnd();
+    state.capture = capture;
+    state.mode = "capture";
+    state.roundFade = 0;
+    state.paused = false;
+    input.requireFreshPress();
+    loop.setPaused(false);
+    uiHud.setBest(scoring.best);
+    applyMusicState();
+  }
+
+  function stepUfoCapture(dt) {
+    input.requireFreshPress();
+    if (dt <= 0 || state.paused) return;
+    const capture = state.capture;
+    capture.elapsed += dt;
+    capture.visual = ufoCaptureAt(capture, capture.elapsed);
+    // Reset exactly once while the owl is inside the saucer. Gameplay input,
+    // collision, scoring and scrolling remain frozen until the return ends.
+    if (capture.visual.reset && !capture.resetApplied) {
+      capture.resetApplied = true;
+      hardResetRun();
+      scoring.reset();
+      uiHud.setScore(0);
+    }
+    if (capture.visual.done) beginReady(true, false, true);
   }
 
   function performFlap() {
@@ -5888,6 +6109,11 @@ hit: audioCandidates("hit.wav"),
       state.paused = !state.paused;
       loop.setPaused(state.paused);
       applyMusicState();
+    }
+
+    if (state.mode === "capture") {
+      stepUfoCapture(dt);
+      return;
     }
 
     if (state.mode === "crash") {
@@ -6001,6 +6227,21 @@ hit: audioCandidates("hit.wav"),
         }
       }
 
+    }
+
+    if (state.invulnTimer <= 0) {
+      for (const o of spawner.active) {
+        const encounter = getUfoEncounter(o, scoring.score);
+        if (ufoBeamContains(c, encounter)) {
+          beginUfoCapture(encounter);
+          return;
+        }
+      }
+    }
+
+    for (const o of spawner.active) {
+      if (!o.active) continue;
+      const { top } = o.getRects();
       if (!o.passed && o.x + top.w < c.cx - c.r) {
         o.passed = true;
         scoring.onPassObstacle();

@@ -14,7 +14,8 @@ import {
 import { THEMES, getTheme } from "../core/themes.js";
 import { circleAabbIntersect } from "../engine/collision.js";
 import { Input } from "../engine/input.js";
-import { roundImpactAt, ROUND_REVEAL_SECONDS } from "../engine/countdown.js";
+import { roundImpactAt, ROUND_REVEAL_SECONDS, ufoCaptureAt } from "../engine/countdown.js";
+import { getUfoEncounter, ufoBeamContains } from "../engine/entities/obstaclePair.js";
 import { GameLoop } from "../engine/gameLoop.js";
 import { Difficulty } from "../engine/difficulty.js";
 import { Owl } from "../engine/entities/owl.js";
@@ -240,7 +241,11 @@ async function preloadSprites(renderer) {
     renderer.setGlideOwlFrames(...owl);
   }));
   const reward = loadOptionalImage(rewardSpriteCandidates()).then(sprite => renderer.setRewardSprite(sprite));
-  await Promise.all([hazards, flight, reward]);
+  const ufo = loadOptionalImage(assetCandidates("assets/obstacles/ufo/ufo-sheet.png"))
+    .then(sprite => renderer.setUfoSheet(sprite));
+  const captureOwl = loadOptionalImage(assetCandidates("assets/sprites/owl-ufo-sheet.png"))
+    .then(sprite => renderer.setCaptureOwlSheet(sprite));
+  await Promise.all([hazards, flight, reward, ufo, captureOwl]);
 }
 
 export function boot() {
@@ -338,6 +343,7 @@ hit: audioCandidates("hit.wav"),
     goTimer: 0,
     roundFade: 0,
     impactElapsed: 0,
+    capture: null,
     revealRemaining: 0,
     paused: false,
     playPhase: "normal",
@@ -447,7 +453,7 @@ hit: audioCandidates("hit.wav"),
       clearTimeout(introTimer);
        music.stop();
       audio.setActive(false);
-      if (state.mode === "playing" || state.mode === "ready" || state.mode === "crash") {
+      if (state.mode === "playing" || state.mode === "ready" || state.mode === "crash" || state.mode === "capture") {
         needsResume = true;
         state.paused = true;
       }
@@ -456,7 +462,7 @@ hit: audioCandidates("hit.wav"),
     }
     loop.start();
     loop.setPaused(state.paused);
-    if (needsResume && (state.mode === "playing" || state.mode === "ready" || state.mode === "crash")) {
+    if (needsResume && (state.mode === "playing" || state.mode === "ready" || state.mode === "crash" || state.mode === "capture")) {
       resumePanel.classList.remove("hidden");
     } else {
       needsResume = false;
@@ -607,15 +613,18 @@ hit: audioCandidates("hit.wav"),
     beginReady(false);
   }
 
-  function beginReady(automatic) {
+  function beginReady(automatic, reveal = automatic, alreadyReset = false) {
     input.requireFreshPress();
-    hardResetRun();
-    scoring.reset();
+    if (!alreadyReset) {
+      hardResetRun();
+      scoring.reset();
+    }
+    state.capture = null;
     state.goTimer = 0;
     state.mode = "ready";
     state.impactElapsed = 0;
-    state.revealRemaining = automatic ? ROUND_REVEAL_SECONDS : 0;
-    state.roundFade = automatic ? 1 : 0;
+    state.revealRemaining = reveal ? ROUND_REVEAL_SECONDS : 0;
+    state.roundFade = reveal ? 1 : 0;
 
     runEarned = [];
     runUnlockedThemes = [];
@@ -639,6 +648,7 @@ hit: audioCandidates("hit.wav"),
   function toMenu(optionsOnly = false) {
     menuOptions = optionsOnly;
     state.mode = "menu";
+    state.capture = null;
     needsResume = false;
     resumePanel.classList.add("hidden");
     loop.setPaused(false);
@@ -867,16 +877,8 @@ hit: audioCandidates("hit.wav"),
     // One authoritative collision and score receipt per run.
     if (!owl.alive) return;
     owl.kill();
-    scoring.onCrash();
+    recordRunEnd();
     playSfx("hit", { gain: 1.0 });
-
-    handleProgress({ type: "run_end", score: scoring.score });
-
-    if (profileDirty) {
-      saveProfile(profile);
-      profileDirty = false;
-    }
-
     state.mode = "crash";
     state.paused = false;
     applyMusicState();
@@ -885,6 +887,50 @@ hit: audioCandidates("hit.wav"),
     input.requireFreshPress();
     loop.setPaused(false);
     uiHud.setBest(scoring.best);
+  }
+
+  function recordRunEnd() {
+    scoring.onCrash();
+    handleProgress({ type: "run_end", score: scoring.score });
+    if (profileDirty) {
+      saveProfile(profile);
+      profileDirty = false;
+    }
+  }
+
+  function beginUfoCapture(encounter) {
+    if (!owl.alive || state.mode !== "playing") return;
+    const start = new Owl();
+    const capture = { encounter: { ...encounter }, fromX: owl.x, fromY: owl.y,
+      startX: start.x, startY: start.y, elapsed: 0, resetApplied: false };
+    capture.visual = ufoCaptureAt(capture, 0);
+    owl.kill();
+    recordRunEnd();
+    state.capture = capture;
+    state.mode = "capture";
+    state.roundFade = 0;
+    state.paused = false;
+    input.requireFreshPress();
+    loop.setPaused(false);
+    uiHud.setBest(scoring.best);
+    applyMusicState();
+  }
+
+  function stepUfoCapture(dt) {
+    input.requireFreshPress();
+    if (dt <= 0 || state.paused) return;
+    const capture = state.capture;
+    capture.elapsed += dt;
+    capture.visual = ufoCaptureAt(capture, capture.elapsed);
+    // Reset exactly once while the owl is inside the saucer. Gameplay input,
+    // collision, scoring and scrolling remain frozen until the return ends.
+    if (capture.visual.reset && !capture.resetApplied) {
+      capture.resetApplied = true;
+      hardResetRun();
+      scoring.reset();
+      uiHud.setScore(0);
+    }
+    if (capture.visual.done) beginReady(true, false, true);
   }
 
   function performFlap() {
@@ -903,6 +949,11 @@ hit: audioCandidates("hit.wav"),
       state.paused = !state.paused;
       loop.setPaused(state.paused);
       applyMusicState();
+    }
+
+    if (state.mode === "capture") {
+      stepUfoCapture(dt);
+      return;
     }
 
     if (state.mode === "crash") {
@@ -1016,6 +1067,21 @@ hit: audioCandidates("hit.wav"),
         }
       }
 
+    }
+
+    if (state.invulnTimer <= 0) {
+      for (const o of spawner.active) {
+        const encounter = getUfoEncounter(o, scoring.score);
+        if (ufoBeamContains(c, encounter)) {
+          beginUfoCapture(encounter);
+          return;
+        }
+      }
+    }
+
+    for (const o of spawner.active) {
+      if (!o.active) continue;
+      const { top } = o.getRects();
       if (!o.passed && o.x + top.w < c.cx - c.r) {
         o.passed = true;
         scoring.onPassObstacle();

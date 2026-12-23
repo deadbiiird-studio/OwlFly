@@ -2,6 +2,7 @@ import { ROUND_READY_LABEL } from "../engine/countdown.js";
 import { FRACTURE, GAME, OWL } from "../core/constants.js";
 import { getTheme } from "../core/themes.js";
 import { fitBuildingSpriteHeight } from "../engine/obstacleVisualFit.js";
+import { getUfoEncounter } from "../engine/entities/obstaclePair.js";
 import {
   CITY_DETAIL_CONTRACT,
   ENVIRONMENT_LAYER_CONTRACT,
@@ -36,6 +37,8 @@ export class Renderer {
     this.owlFrames = [null, null, null];
     this.glideOwlFrames = [null, null, null];
     this.rewardSprite = null;
+    this.ufoSheet = null;
+    this.captureOwlSheet = null;
     this.obstacleSprites = {
       clouds: [],
       buildings: [],
@@ -51,6 +54,14 @@ export class Renderer {
 
   setGlideOwlFrames(frame0, frame1, frame2) {
     this.glideOwlFrames = [frame0 || null, frame1 || null, frame2 || null];
+  }
+
+  setUfoSheet(sprite) {
+    this.ufoSheet = sprite || null;
+  }
+
+  setCaptureOwlSheet(sprite) {
+    this.captureOwlSheet = sprite || null;
   }
 
   setRewardSprite(sprite) {
@@ -124,7 +135,19 @@ export class Renderer {
     }
 
     const owlFrames = playPhase === "glide" ? this.glideOwlFrames : this.owlFrames;
-    drawOwl(ctx, owl, owlFrames, t, reducedMotion, theme, playPhase, mode);
+    const capture = mode === "capture" ? state.capture?.visual : null;
+    if (capture) {
+      drawUfo(ctx, capture.ship, this.ufoSheet, reducedMotion);
+      if (capture.owl) drawUfoOwl(ctx, capture.owl, this.captureOwlSheet, owlFrames, t, theme);
+    } else {
+      if (mode === "playing" || mode === "crash") {
+        for (const obstacle of spawner.active) {
+          const encounter = getUfoEncounter(obstacle, state.scoring?.score ?? 0);
+          if (encounter) drawUfo(ctx, encounter, this.ufoSheet, reducedMotion, this.debugCollision);
+        }
+      }
+      drawOwl(ctx, owl, owlFrames, t, reducedMotion, theme, playPhase, mode);
+    }
 
     if (this.debugCollision && mode === "playing") {
       drawCollisionDebug(ctx, owl, spawner);
@@ -159,6 +182,91 @@ export class Renderer {
 
     ctx.restore();
   }
+}
+
+// The 640×480 sheet has twelve registered 160×160 cells: patrol, warning,
+// active. Beam artwork is stretched and clipped to the actual encounter cone.
+function ufoConePath(ctx, ufo) {
+  ctx.beginPath();
+  ctx.moveTo(ufo.x - ufo.nearHalf, ufo.top);
+  ctx.lineTo(ufo.x + ufo.nearHalf, ufo.top);
+  ctx.lineTo(ufo.x + ufo.farHalf, ufo.bottom);
+  ctx.lineTo(ufo.x - ufo.farHalf, ufo.bottom);
+  ctx.closePath();
+}
+
+function drawUfo(ctx, ufo, sheet, reducedMotion, debug = false) {
+  const col = reducedMotion ? 0 : ufo.frame;
+  const active = ufo.phase === "beam" && ufo.bottom > ufo.top;
+  const row = active ? 2 : ufo.phase === "warning" ? 1 : 0;
+  const loaded = isImgReady(sheet);
+  if (active) {
+    ctx.save();
+    ufoConePath(ctx, ufo);
+    ctx.clip();
+    const glow = ctx.createLinearGradient(0, ufo.top, 0, ufo.bottom);
+    glow.addColorStop(0, "rgba(171,255,241,0.72)");
+    glow.addColorStop(1, "rgba(89,220,214,0.38)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(ufo.x-ufo.farHalf, ufo.top, ufo.farHalf*2, ufo.bottom-ufo.top);
+    if (loaded) {
+      ctx.globalAlpha = 0.58;
+      ctx.drawImage(sheet, col*160+33, 2*160+104, 94, 46,
+        ufo.x-ufo.farHalf, ufo.top, ufo.farHalf*2, ufo.bottom-ufo.top);
+    }
+    ctx.restore();
+    if (debug) {
+      ctx.save();
+      ufoConePath(ctx,ufo);
+      ctx.strokeStyle = "#7effdf";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Keep identical hull anchoring across phases. Include the warning glow
+  // under the hull only in the warning row.
+  const h = row === 1 ? 94 : 84;
+  const hullY = ufo.top - 70;
+  if (loaded) {
+    ctx.drawImage(sheet, col*160+15, row*160+24, 130, h,
+      ufo.x-54, hullY, 108, h*70/84);
+  } else {
+    // A missing optional PNG cannot make a lethal beam invisible.
+    ctx.save();
+    ctx.fillStyle = "#39455c";
+    ctx.strokeStyle = "#151b2b";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(ufo.x, ufo.top-25, 50, 20, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#dfc695";
+    ctx.beginPath();
+    ctx.ellipse(ufo.x, ufo.top-44, 25, 22, 0, Math.PI, 2*Math.PI);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = row === 0 ? "#ffc56b" : "#94fff0";
+    for (const dx of [-26,0,26]) {
+      ctx.beginPath(); ctx.arc(ufo.x+dx,ufo.top-25,4,0,Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+function drawUfoOwl(ctx, pose, sheet, normalFrames, t, theme) {
+  ctx.save();
+  ctx.translate(pose.x, pose.y);
+  ctx.scale(pose.scale, pose.scale);
+  if (isImgReady(sheet)) {
+    const col = pose.frame % 4, row = Math.floor(pose.frame / 4);
+    const size = OWL.RENDER_W * 1.15;
+    ctx.drawImage(sheet, col*160, row*160, 160, 160, -size/2, -size/2, size, size);
+  } else {
+    drawOwl(ctx, { x: 0, y: 0, rot: 0, animT: t }, normalFrames, t, true, theme, "normal", "playing");
+  }
+  ctx.restore();
 }
 
 function readCollisionDebugFlag() {
