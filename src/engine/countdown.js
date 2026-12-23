@@ -1,5 +1,5 @@
 // Player-controlled safe launch; no timer can start a round.
-export const ROUND_READY_LABEL = "Tap to start";
+export const ROUND_READY_LABEL = "Tap to fly";
 
 // Fixed-step impact transition: freeze, fade out, reset under black, reveal.
 export const ROUND_IMPACT_HOLD = 0.30;

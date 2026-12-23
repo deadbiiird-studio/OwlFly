@@ -35,39 +35,25 @@ Set-Content -LiteralPath $out -Encoding UTF8 -Value $banner
 
 $files = @(
   "core\constants.js",
-  "core\skyweave.js",
-  "core\journeyCities.js",
-  "core\skySync.js",
-  "core\supportResources.js",
-  "core\journeyRoutes.js",
-  "core\journeyProgress.js",
   "core\audio.js",
   "core\rng.js",
   "core\storage.js",
-  "core\music.js",
-  "core\progress.js",
-  "core\themes.js",
   "engine\physics.js",
   "engine\collision.js",
   "engine\difficulty.js",
   "engine\input.js",
-  "engine\countdown.js",
   "engine\gameLoop.js",
   "engine\entities\owl.js",
   "engine\obstacleCollisionProfiles.js",
   "engine\obstacleVisualFit.js",
   "engine\entities\obstaclePair.js",
-  "systems\skyweaveObstacle.js",
   "systems\scoring.js",
   "systems\spawner.js",
-  "systems\journey.js",
   "render\environmentGeometry.js",
-  "render\journeyScenery.js",
   "render\renderer.js",
   "ui\menu.js",
   "ui\hud.js",
   "ui\gameOver.js",
-  "ui\journey.js",
   "app\boot.js"
 )
 
@@ -81,6 +67,9 @@ foreach ($f in $files) {
   Add-Content -LiteralPath $out -Encoding UTF8 -Value "`n`n// ===== FILE: src/$($f -replace '\\','/') =====`n"
   Add-Content -LiteralPath $out -Encoding UTF8 -Value $x
 }
+
+# Auto-start
+Add-Content -LiteralPath $out -Encoding UTF8 -Value "`n`n// ===== AUTO-BOOT =====`nboot();`n"
 
 # Install prod index as default after build
 Copy-Item -Force (Join-Path $root "web\index.prod.html") (Join-Path $root "web\index.html")

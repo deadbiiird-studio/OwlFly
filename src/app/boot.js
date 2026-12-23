@@ -1,5 +1,3 @@
-import { JOURNEY_CITIES, getJourneyCity } from "../core/journeyCities.js";
-import { SkySync } from "../core/skySync.js";
 import { FRACTURE, GAME } from "../core/constants.js";
 import { AudioBank } from "../core/audio.js";
 import { MusicLoop } from "../core/music.js";
@@ -20,9 +18,6 @@ import { roundImpactAt, ROUND_REVEAL_SECONDS } from "../engine/countdown.js";
 import { GameLoop } from "../engine/gameLoop.js";
 import { Difficulty } from "../engine/difficulty.js";
 import { Owl } from "../engine/entities/owl.js";
-import { getJourneyStages, getJourneyCityRecords, loadJourneyProgress, recordJourneyCompletion } from "../core/journeyProgress.js";
-import { JourneyDirector } from "../systems/journey.js";
-import { JourneyUI } from "../ui/journey.js";
 import { Spawner } from "../systems/spawner.js";
 import { Scoring } from "../systems/scoring.js";
 import { Renderer } from "../render/renderer.js";
@@ -114,7 +109,7 @@ async function configureServiceWorker() {
   // Capacitor uses bundled assets, not the public website's worker.
   if (window.Capacitor?.isNativePlatform?.() || location.protocol === "capacitor:") return;
 
-  if (isLocalDev() && !document.querySelector('meta[name="owlfly-release"]')) {
+  if (isLocalDev()) {
     // Only remove OwlFly's own development worker, not all origin data.
     const own = new URL("./sw.js", location.href).href;
     const regs = await navigator.serviceWorker.getRegistrations();
@@ -123,8 +118,8 @@ async function configureServiceWorker() {
     return;
   }
 
-  // The prepared Pages worker is network-first and only falls back to a
-  // complete, hash-verified release. Never force a mid-run reload.
+  // The worker has no fetch handler: network navigation and the deployment's
+  // revisioned script/CSS URLs stay authoritative. Never force a mid-run reload.
   const registration = await navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" });
   await registration.update();
 }
@@ -337,10 +332,6 @@ hit: audioCandidates("hit.wav"),
   const uiMenu = new MenuUI(menuEl);
   const uiHud = new HudUI(hudEl);
   const uiOver = new GameOverUI(gameOverEl);
-  const uiJourney = new JourneyUI(ensureUi("journeyPanel"));
-  let journeyProgress = loadJourneyProgress();
-  const skySync = new SkySync();
-  let selectedJourneyCity = null;
 
   const state = {
     mode: "intro",
@@ -360,7 +351,6 @@ hit: audioCandidates("hit.wav"),
     rewards: [],
     owl,
     spawner,
-    journey: null,
     scoring,
     difficulty,
     settings,
@@ -599,7 +589,7 @@ hit: audioCandidates("hit.wav"),
   let startingGame = false;
 
   async function startGame() {
-    if (!foreground || needsResume || startingGame || state.mode !== "menu") return;
+    if (!foreground || needsResume || startingGame || state.mode === "intro" || state.mode === "playing" || state.mode === "ready") return;
     const startEpoch = activityEpoch;
 
     // Claim the tap synchronously, with visible feedback. Asset decoding and
@@ -614,65 +604,12 @@ hit: audioCandidates("hit.wav"),
     }
 
     if (!foreground || startEpoch !== activityEpoch) return;
-    showFlightSelection();
-  }
-
-  function showFlightSelection(cityId) {
-    state.journey = null;
-    state.spawner = spawner;
-    spawner.reset();
-    state.mode = "selection";
-    input.requireFreshPress();
-    uiMenu.hide();
-    uiHud.hide();
-    uiOver.hide();
-    const stages=getJourneyStages(journeyProgress);
-    const cities=getJourneyCityRecords(journeyProgress);
-    if(cityId&&cities.some(r=>r.city.id===cityId&&r.unlocked))selectedJourneyCity=cityId;
-    const preferred=stages.find(s=>s.unlocked&&!s.completed)?.route;
-    const city=JOURNEY_CITIES.find(c=>c.id===selectedJourneyCity)??getJourneyCity(preferred);
-    uiJourney.showSelection(stages,city,chooseFlight);
-    void skySync.refreshIfNeeded();
-    applyMusicState();
-  }
-
-  function chooseFlight(id) {
-    if (!foreground || needsResume || !["selection", "arrival"].includes(state.mode)) return;
-    if (id === "home") return toMenu();
-    if (id === "selection") return showFlightSelection();
-    if (id === "atlas" || id==="sky" || id==="support" || id.startsWith("city:")) {
-      state.mode="selection";
-      state.journey=null;state.spawner=spawner;spawner.reset();
-      input.requireFreshPress();
-      if(id==="atlas")return uiJourney.showAtlas(getJourneyCityRecords(journeyProgress),chooseFlight);
-      if(id==="support")return uiJourney.showSupport(chooseFlight);
-      if(id.startsWith("city:"))return showFlightSelection(id.slice(5));
-      return showSkySettings();
-    }
-    const stage = getJourneyStages(journeyProgress).find(item => item.route.id === id && item.unlocked);
-    if (id !== "endless" && !stage) return;
-    state.journey = stage ? new JourneyDirector(stage.route) : null;
-    if(stage)selectedJourneyCity=getJourneyCity(stage.route).id;
-    state.spawner = state.journey ?? spawner;
     beginReady(false);
-    void prime().catch(error => console.warn("Audio activation deferred:", error));
-  }
-
-  function showSkySettings() {
-    uiJourney.showSky(skySync,(id,station,stale)=>{
-      if(id!=="apply-sky")return chooseFlight(id);
-      skySync.configure(station,stale);
-      const refresh=skySync.refreshIfNeeded(true);
-      showSkySettings();
-      void refresh.then(()=>{if(state.mode==="selection"&&uiJourney.view==="sky")showSkySettings();});
-    });
   }
 
   function beginReady(automatic) {
     input.requireFreshPress();
     hardResetRun();
-    state.journey?.reset();
-    state.skySnapshot=state.journey?skySync.snapshot():null;
     scoring.reset();
     state.goTimer = 0;
     state.mode = "ready";
@@ -685,15 +622,11 @@ hit: audioCandidates("hit.wav"),
 
     uiMenu.hide();
     uiOver.hide();
-    uiJourney.hide();
 
     uiHud.show({
       muted: settings.muted,
       onToggleMute: () => toggleMute(),
       best: scoring.best,
-      journey: state.journey?.route,
-      pickupTotal:state.journey?.pickupTotal??0,
-      skyLabel:state.skySnapshot ? state.skySnapshot.condition+" · "+state.skySnapshot.source : "",
       onMenu: () => toMenu(),
     });
     uiHud.setScore(0);
@@ -706,9 +639,6 @@ hit: audioCandidates("hit.wav"),
   function toMenu(optionsOnly = false) {
     menuOptions = optionsOnly;
     state.mode = "menu";
-    state.journey = null;
-    state.spawner = spawner;
-    uiJourney.hide();
     needsResume = false;
     resumePanel.classList.add("hidden");
     loop.setPaused(false);
@@ -937,13 +867,10 @@ hit: audioCandidates("hit.wav"),
     // One authoritative collision and score receipt per run.
     if (!owl.alive) return;
     owl.kill();
-    if (state.journey) {
-      state.journey.crash();
-    } else {
-      scoring.onCrash();
-      handleProgress({ type: "run_end", score: scoring.score });
-    }
+    scoring.onCrash();
     playSfx("hit", { gain: 1.0 });
+
+    handleProgress({ type: "run_end", score: scoring.score });
 
     if (profileDirty) {
       saveProfile(profile);
@@ -963,7 +890,7 @@ hit: audioCandidates("hit.wav"),
   function performFlap() {
     owl.flap();
     playSfx("jump", { gain: 1.0, jitterRate: true });
-    if (!state.journey) handleProgress({ type: "flap" });
+    handleProgress({ type: "flap" });
   }
 
   function step(dt) {
@@ -1004,7 +931,6 @@ hit: audioCandidates("hit.wav"),
       }
       if (input.consumeJump()) {
         state.mode = "playing";
-        state.journey?.start();
         state.goTimer = 0.45;
         state.invulnTimer = Math.max(state.invulnTimer, 0.35);
         applyMusicState();
@@ -1022,7 +948,6 @@ hit: audioCandidates("hit.wav"),
     }
 
     if (state.paused || !owl.alive) return;
-    if (state.journey) { stepJourney(dt); return; }
 
     if (input.consumeFlap(dt)) {
       performFlap();
@@ -1100,48 +1025,6 @@ hit: audioCandidates("hit.wav"),
         handleProgress({ type: "score", score: scoring.score });
       }
     }
-  }
-
-  function stepJourney(dt) {
-    if (dt <= 0) return;
-    if (input.consumeFlap(dt)) performFlap();
-    state.goTimer = Math.max(0, state.goTimer - dt);
-    owl.update(dt);
-    const journey = state.journey;
-    journey.advance(dt);
-    let circle = owl.getCircle();
-    if (circle.cy + circle.r > GAME.BASE_HEIGHT) {
-      crash();
-      return;
-    }
-    if (circle.cy - circle.r < 0) {
-      owl.y = circle.r + 2;
-      owl.vy = Math.max(0, owl.vy * 0.25);
-      circle = owl.getCircle();
-    }
-    if (!journey.checkEncounters(circle)) {
-      crash();
-      return;
-    }
-    if(journey.collectPickups(circle)){
-      uiHud.setJourneyDrift(journey.collected.size,journey.pickupTotal);
-      playSfx("score",{gain:1.0});
-    }
-    uiHud.setJourneyProgress(journey.distanceM, journey.route.distanceM);
-    const receipt = journey.finishIfReady();
-    if (!receipt) return;
-    const result = recordJourneyCompletion(journeyProgress, receipt);
-    journeyProgress = result.progress;
-    state.mode = "arrival";
-    state.goTimer = 0;
-    input.requireFreshPress();
-    applyMusicState();
-    uiHud.hide();
-    const stages = getJourneyStages(journeyProgress);
-    const next = stages[stages.findIndex(item => item.route.id === receipt.stageId) + 1];
-    const city=getJourneyCity(journey.route);
-    const stamped=getJourneyCityRecords(journeyProgress).find(r=>r.city.id===city.id)?.stamped;
-    uiJourney.showArrival(journey.route,next?.unlocked?next.route:null,result.saved,chooseFlight,receipt,stamped);
   }
 
   function render() {

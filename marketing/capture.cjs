@@ -31,7 +31,7 @@ async function main(){
      }
      return originals.image.call(this,img,...a)
    };
-   p.fillText=function(label,...a){if(this.canvas.id==='game'&&['Tap to start','GO!'].includes(String(label))){s.label=String(label);event(s.label)}return originals.text.call(this,label,...a)};
+   p.fillText=function(label,...a){if(this.canvas.id==='game'&&['Tap to fly','GO!'].includes(String(label))){s.label=String(label);event(s.label)}return originals.text.call(this,label,...a)};
    p.fill=function(...a){if(this.canvas.id==='game'&&this.fillStyle==='#ffe3a0'){s.hit=true;event('hit')}return originals.fill.apply(this,a)};
  });
  const page=await context.newPage(),errors=[];
@@ -56,8 +56,7 @@ async function main(){
  await sleep(600);
  const marks={menu:Date.now()/1000};
  await page.locator('#startBtn').tap();
- await page.locator('#journeyEndless').tap({timeout:15000});
- await page.waitForFunction(()=>window.__launchCapture.events.includes('Tap to start'),null,{timeout:15000});
+ await page.waitForFunction(()=>window.__launchCapture.events.includes('Tap to fly'),null,{timeout:15000});
  marks.countdown=Date.now()/1000;
  await page.screenshot({path:path.join(shots,'02-countdown.png')});
  await page.locator('#game').tap();
@@ -66,7 +65,7 @@ async function main(){
  // Let the first attempt fail naturally, with the real collision animation.
  await page.waitForFunction(()=>window.__launchCapture.events.includes('hit'),null,{timeout:10000});
  marks.impact=Date.now()/1000;
- await page.waitForFunction(()=>window.__launchCapture.events.slice(window.__launchCapture.events.indexOf('hit')+1).includes('Tap to start'),null,{timeout:10000});
+ await page.waitForFunction(()=>window.__launchCapture.events.slice(window.__launchCapture.events.indexOf('hit')+1).includes('Tap to fly'),null,{timeout:10000});
  marks.restart=Date.now()/1000;
  await page.locator('#game').tap();
  await page.waitForFunction(()=>window.__launchCapture.events.slice(window.__launchCapture.events.indexOf('hit')+1).includes('GO!'),null,{timeout:10000});
@@ -76,9 +75,9 @@ async function main(){
  while(Date.now()<controlUntil){
    const s=await page.evaluate(()=>({...window.__launchCapture,score:Number(document.querySelector('#scorePill')?.textContent||0)}));
    const now=Date.now();
-   if(!s.hit&&s.label==='Tap to start'&&now-lastTap>200){
+   if(!s.hit&&s.label==='Tap to fly'&&now-lastTap>200){
      await page.keyboard.press('Space');lastTap=now;
-   } else if(!s.hit&&s.label!=='Tap to start'&&Number.isFinite(s.y)){
+   } else if(!s.hit&&s.label!=='Tap to fly'&&Number.isFinite(s.y)){
      flightSeconds+=(lastTime?Math.min(now-lastTime,150):0)/1000;
      const building=s.buildings.filter(b=>b.x+b.w/2>=115).sort((a,b)=>a.x-b.x)[0];
      const cloud=building?s.clouds.filter(c=>Math.abs(c.x-building.x)<85).sort((a,b)=>Math.abs(a.x-building.x)-Math.abs(b.x-building.x))[0]:null;

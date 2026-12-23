@@ -7,7 +7,6 @@ on:
       - "src/**"
       - "web/**"
       - "tooling/build.mjs"
-      - "tooling/prepare-pages.mjs"
       - "tooling/eval/**"
       - "tests/**"
       - "package.json"
@@ -54,7 +53,13 @@ jobs:
         run: |
           test -s web/home.html
           test -s web/home.css
-          node tooling/prepare-pages.mjs web "$GITHUB_SHA"
+          cp web/index.html web/play.html
+          # Version web-only asset URLs so repeat visitors cannot load an older game after deployment.
+          # Do not modify Android's Capacitor entrypoint.
+          sed -i "s#src=\"./game.js\"#src=\"./game.js?rev=${GITHUB_SHA}\"#" web/play.html
+          sed -i "s#href=\"./style.css\"#href=\"./style.css?rev=${GITHUB_SHA}\"#" web/play.html
+          cp web/home.html web/index.html
+          sed -i "s#href=\"./home.css\"#href=\"./home.css?rev=${GITHUB_SHA}\"#" web/index.html
 
       - name: Verify static website entrypoint
         run: |
@@ -65,8 +70,6 @@ jobs:
           test -s web/robots.txt
           test -s web/sitemap.xml
           test -s web/privacy.html
-          test -s web/offline-manifest.json
-          test -s web/support.html
           grep -q 'Privacy Policy' web/privacy.html
           grep -q 'href="./privacy.html"' web/index.html
           grep -q 'href="./play.html"' web/index.html
