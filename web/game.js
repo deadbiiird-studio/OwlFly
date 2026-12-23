@@ -142,17 +142,18 @@ const SKYWEAVE_PRESETS = Object.freeze([
   { buildingH: 410, buildingW: 228, cloudW: 180, cloudH: 148, clouds: 2 },
   { buildingH: 510, buildingW: 278, cloudW: 218, cloudH: 175, clouds: 3 },
 ].map(Object.freeze));
+const SKYWEAVE_MANEUVERS = Object.freeze(["overpass", "ceiling", "ufo"]);
 function skyweaveDescriptor(tuple) {
   if (tuple.length === 4) return null; // preserve the exact first two route versions
-  const [, , , id, buildingSprite, buildingSize, cloudSprite, cloudSize, drift] = tuple;
-  if (tuple.length !== 9 || !Number.isInteger(buildingSprite) || buildingSprite < 1 || buildingSprite > 13 ||
+  const [, , , id, buildingSprite, buildingSize, cloudSprite, cloudSize, drift, maneuver] = tuple;
+  if (![9, 10].includes(tuple.length) || (tuple.length === 10 && (!SKYWEAVE_MANEUVERS.includes(maneuver) || drift !== null)) || !Number.isInteger(buildingSprite) || buildingSprite < 1 || buildingSprite > 13 ||
       !Number.isInteger(cloudSprite) || cloudSprite < 1 || cloudSprite > 6 ||
       !SKYWEAVE_PRESETS[buildingSize] || !Number.isInteger(buildingSize) ||
       !SKYWEAVE_PRESETS[cloudSize] || !Number.isInteger(cloudSize) ||
       (drift !== null && (!Number.isFinite(drift) || Math.abs(drift) > 46))) {
     throw new Error("Invalid SkyWeave formation " + id);
   }
-  return { buildingSprite: buildingSprite - 1, buildingSize, cloudSprite: cloudSprite - 1, cloudSize, drift };
+  return { buildingSprite: buildingSprite - 1, buildingSize, cloudSprite: cloudSprite - 1, cloudSize, drift, ...(maneuver ? {maneuver} : {}) };
 }
 
 
@@ -308,68 +309,68 @@ const JOURNEY_ROUTES = Object.freeze([
     ].map(Object.freeze)),
   }),
   Object.freeze({
-    id: "river-curve", version: 1, name: "The River Curve", region: "San Antonio",
+    id: "river-curve", version: 2, priorVersion: 1, name: "The River Curve", region: "San Antonio",
     distanceM: 240, speed: 245, destination: "Riverfront overlook",
     encounters: Object.freeze([
       [8,245,268,301,1,1,2,2,null], [29,315,250,302,3,3,5,0,-42],
-      [50,205,268,303,5,0,1,3,null], [71,250,268,304,7,2,3,1,42],
-      [92,315,250,305,9,4,4,0,null], [113,225,268,306,11,1,6,4,-42],
-      [134,275,268,307,12,2,2,3,null], [155,245,268,308,13,0,5,1,null],
+      [50,205,268,303,5,0,1,3,null,"overpass"], [71,250,268,304,7,2,3,1,42],
+      [92,315,250,305,9,4,4,0,null,"ceiling"], [113,225,268,306,11,1,6,4,-42],
+      [134,275,268,307,12,2,2,3,null,"ufo"], [155,245,268,308,13,0,5,1,null],
       [176,265,268,309,4,2,3,2,null],
     ].map(Object.freeze)),
   }),
   Object.freeze({
-    id: "skyweave", version: 1, name: "SkyWeave", region: "San Antonio",
+    id: "skyweave", version: 2, priorVersion: 1, name: "SkyWeave", region: "San Antonio",
     distanceM: 300, speed: 245, destination: "Downtown opening",
     encounters: Object.freeze([
-      [8,245,268,401,1,2,1,1,null], [29,310,246,402,3,4,5,0,-46],
-      [50,200,250,403,5,0,2,4,46], [71,245,268,404,7,1,3,1,null],
-      [92,335,244,405,9,3,4,2,-46], [113,235,260,406,11,2,6,3,null],
-      [134,190,254,407,12,1,1,4,46], [155,245,268,408,13,0,5,1,null],
-      [176,320,246,409,10,4,2,2,-46], [197,220,260,410,6,1,4,3,null],
-      [218,270,268,411,8,2,6,1,42], [239,245,268,412,2,0,3,0,null],
+      [8,245,268,401,1,2,1,1,null,"overpass"], [29,310,246,402,3,4,5,0,-46],
+      [50,200,250,403,5,0,2,4,46], [71,245,268,404,7,1,3,1,null,"ceiling"],
+      [92,335,244,405,9,3,4,2,-46], [113,235,260,406,11,2,6,3,null,"ufo"],
+      [134,190,254,407,12,1,1,4,46], [155,245,268,408,13,0,5,1,null,"overpass"],
+      [176,320,246,409,10,4,2,2,-46], [197,220,260,410,6,1,4,3,null,"ceiling"],
+      [218,270,268,411,8,2,6,1,42], [239,245,268,412,2,0,3,0,null,"ufo"],
     ].map(Object.freeze)),
   }),
   Object.freeze({
-    id: "above-the-city", version: 1, name: "Above the City", region: "San Antonio",
+    id: "above-the-city", version: 2, priorVersion: 1, name: "Above the City", region: "San Antonio",
     distanceM: 360, speed: 245, destination: "Tower of the Americas vista",
     encounters: Object.freeze([
-      [8,245,268,501,1,1,2,2,null], [29,335,246,502,3,4,5,0,-46],
-      [50,190,254,503,5,0,1,4,46], [71,245,268,504,7,2,3,1,null],
+      [8,245,268,501,1,1,2,2,null,"overpass"], [29,335,246,502,3,4,5,0,-46],
+      [50,190,254,503,5,0,1,4,46], [71,245,268,504,7,2,3,1,null,"ceiling"],
       [92,310,246,505,9,3,4,3,-46], [113,210,256,506,11,1,6,4,46],
-      [134,245,268,507,12,0,2,1,null], [155,335,244,508,13,4,5,0,-46],
-      [176,200,252,509,10,1,1,4,46], [197,245,268,510,6,2,4,1,null],
-      [218,320,246,511,8,3,6,3,-46], [239,220,256,512,2,1,2,2,null],
-      [260,290,254,513,4,4,3,0,46], [281,245,268,514,7,0,5,1,null],
+      [134,245,268,507,12,0,2,1,null,"ufo"], [155,335,244,508,13,4,5,0,-46],
+      [176,200,252,509,10,1,1,4,46], [197,245,268,510,6,2,4,1,null,"overpass"],
+      [218,320,246,511,8,3,6,3,-46], [239,220,256,512,2,1,2,2,null,"ceiling"],
+      [260,290,254,513,4,4,3,0,46], [281,245,268,514,7,0,5,1,null,"ufo"],
       [302,265,268,515,9,2,1,1,null],
     ].map(Object.freeze)),
   }),
   Object.freeze({
-    id: "sound-crossing", version: 1, name: "Sound Crossing", region: "Seattle",
+    id: "sound-crossing", version: 2, priorVersion: 1, name: "Sound Crossing", region: "Seattle",
     distanceM: 120, speed: 245, destination: "Waterfront overlook",
     encounters: Object.freeze([
-      [8,245,268,601,2,1,3,2,null], [28,300,268,602,8,3,5,0,-42],
-      [48,220,268,603,6,0,1,3,null], [68,260,268,604,12,2,4,1,42],
+      [8,245,268,601,2,1,3,2,null,"overpass"], [28,300,268,602,8,3,5,0,-42],
+      [48,220,268,603,6,0,1,3,null,"ufo"], [68,260,268,604,12,2,4,1,42],
     ].map(Object.freeze)),
   }),
   Object.freeze({
-    id: "cloudline", version: 1, name: "Cloudline", region: "Seattle",
+    id: "cloudline", version: 2, priorVersion: 1, name: "Cloudline", region: "Seattle",
     distanceM: 180, speed: 245, destination: "Mountain horizon",
     encounters: Object.freeze([
-      [8,245,268,701,1,1,5,2,null], [29,320,246,702,10,4,2,0,-46],
-      [50,210,256,703,5,0,6,4,46], [71,245,268,704,8,2,1,1,null],
-      [92,300,250,705,3,3,4,3,-46], [113,220,268,706,13,1,3,1,null],
+      [8,245,268,701,1,1,5,2,null,"overpass"], [29,320,246,702,10,4,2,0,-46],
+      [50,210,256,703,5,0,6,4,46], [71,245,268,704,8,2,1,1,null,"ceiling"],
+      [92,300,250,705,3,3,4,3,-46], [113,220,268,706,13,1,3,1,null,"ufo"],
     ].map(Object.freeze)),
   }),
   Object.freeze({
-    id: "needle-and-sky", version: 1, name: "Needle and Sky", region: "Seattle",
+    id: "needle-and-sky", version: 2, priorVersion: 1, name: "Needle and Sky", region: "Seattle",
     distanceM: 240, speed: 245, destination: "Space Needle vista",
     encounters: Object.freeze([
-      [8,245,268,801,3,2,2,1,null], [29,335,246,802,13,4,1,0,-46],
-      [50,195,256,803,7,0,6,4,46], [71,245,268,804,11,2,4,1,null],
+      [8,245,268,801,3,2,2,1,null,"overpass"], [29,335,246,802,13,4,1,0,-46],
+      [50,195,256,803,7,0,6,4,46], [71,245,268,804,11,2,4,1,null,"ceiling"],
       [92,310,246,805,5,3,5,2,-46], [113,210,256,806,12,1,3,4,46],
-      [134,245,268,807,8,0,2,1,null], [155,315,250,808,9,4,4,0,-46],
-      [176,245,268,809,1,1,5,1,null],
+      [134,245,268,807,8,0,2,1,null,"ufo"], [155,315,250,808,9,4,4,0,-46],
+      [176,245,268,809,1,1,5,1,null,"ceiling"],
     ].map(Object.freeze)),
   }),
 ]);
@@ -406,14 +407,14 @@ const JOURNEY_STORAGE_KEY = "owlfly_journey_v1";
 
 function cleanJourneyProgress(raw) {
   const completed = [];
-  // Only accept a consecutive chain of known, version-matched completions.
+  // Only accept a consecutive chain of known completions. Explicit prior route versions retain earned access.
   if (raw?.version === 1 && Array.isArray(raw.completed)) {
     for (const route of JOURNEY_ROUTES) {
-      const record = raw.completed.find(item=>item?.stageId===route.id && item.routeVersion===route.version && item.completed===true);
+      const record = raw.completed.find(item=>item?.stageId===route.id && (item.routeVersion===route.version || (route.priorVersion !== undefined && item.routeVersion===route.priorVersion)) && item.completed===true);
       if (!record) break;
       const total = getRoutePickupTotal(route);
       const bestDrift = Number.isInteger(record.bestDrift) ? Math.max(0,Math.min(total,record.bestDrift)) : 0;
-      completed.push({stageId:route.id,routeVersion:route.version,completed:true,...(total?{bestDrift}: {})});
+      completed.push({stageId:route.id,routeVersion:record.routeVersion,completed:true,...(total?{bestDrift}: {})});
     }
   }
   return { version: 1, completed };
@@ -452,6 +453,7 @@ function recordJourneyCompletion(progress, receipt, storage) {
   if (!Number.isInteger(drift)||drift<0||drift>total) return {progress:current,saved:false,accepted:false};
   let record=current.completed.find(item=>item.stageId===route.id);
   if(!record){record={stageId:route.id,routeVersion:route.version,completed:true};current.completed.push(record);}
+  record.routeVersion=route.version;
   if(total) record.bestDrift=Math.max(record.bestDrift??0,drift);
   try {
     (storage ?? globalThis.localStorage).setItem(JOURNEY_STORAGE_KEY, JSON.stringify(current));
@@ -3111,6 +3113,19 @@ function skyweaveImage(profile, maxWidth, maxHeight, cx, anchorY) {
   return { x: cx - w / 2, y: anchorY - h, w, h };
 }
 function skyweaveTranslate(rect, x) { return { ...rect, x: rect.x + x }; }
+
+// A saucer is the union of two visible ellipses. Conservative interior
+// bands use the same centres and radii as the renderer; decorative lights
+// do not extend collision. The movement depends only on travelled distance.
+function skyweaveEllipseBands(part) {
+  const bands = [];
+  for (let i = 0; i < 10; i++) {
+    const left = -0.9 + i * 0.18, right = left + 0.18;
+    const h = part.ry * Math.sqrt(1 - Math.max(left*left, right*right));
+    bands.push({x:part.cx+left*part.rx,y:part.cy-h,w:(right-left)*part.rx,h:2*h});
+  }
+  return bands;
+}
 class SkyweaveObstacle {
   constructor({ topH, gap, formation, atM, id, speed, x }) {
     this.active = true; this.passed = false; this.x = x;
@@ -3121,9 +3136,20 @@ class SkyweaveObstacle {
     const bs = SKYWEAVE_PRESETS[formation.buildingSize], cs = SKYWEAVE_PRESETS[formation.cloudSize];
     const roofEdge = Math.min(...bp.bands.map(b => b[2]));
     const ground = GAME.BASE_HEIGHT - 8;
+    const maneuver = formation.maneuver;
+    // A true open-sky encounter: no phantom pipe or roof behind the aircraft.
+    if (maneuver === "ufo") {
+      this.building = null; this.buildingBands = []; this.clouds = []; this.cloudBands = [];
+      this.safeTop = 0; this.safeBottom = 260; // conservative high route above full sweep
+      return;
+    }
     const roofFloor = topH + gap - 60;
     const maxRoofHeight = (ground - roofFloor) / Math.max(.08, 1 - roofEdge);
-    const image = skyweaveImage(bp, bs.buildingW, Math.min(bs.buildingH, maxRoofHeight), 39, ground);
+    const roofTarget = maneuver === "overpass" ? 380 : maneuver === "ceiling" ? 535 : null;
+    const roofHeight = roofTarget === null ? null : (ground - roofTarget) / (1 - roofEdge);
+    const image = roofHeight === null
+      ? skyweaveImage(bp, bs.buildingW, Math.min(bs.buildingH, maxRoofHeight), 39, ground)
+      : skyweaveImage(bp, roofHeight * bp.width / bp.height, roofHeight, 39, ground);
     this.building = image;
     this.buildingBands = bp.bands.map(([x0,x1,edge]) => {
       const y = image.y + edge * image.h;
@@ -3136,22 +3162,54 @@ class SkyweaveObstacle {
       box.y = topH - visibleBottom*box.h - (i%2)*12;
       return box;
     });
+    if (maneuver === "overpass") {
+      // The cloud touches the tall rooftop at its centre, leaving a real
+      // flight lane above both. No invisible extension to the top edge.
+      const box = skyweaveImage(cp, 270, 405, 39, 0);
+      box.y = 430 - visibleBottom * box.h;
+      this.clouds = [box];
+    } else if (maneuver === "ceiling") {
+      // Overlapping artwork actually covers the ceiling. Collision follows
+      // every visible contour instead of filling transparent space.
+      this.clouds = Array.from({length:7}, (_,i) => {
+        const box = skyweaveImage(cp, 220, 330, 39, 0);
+        box.y = 40 + 52*i - visibleBottom*box.h;
+        return box;
+      });
+    }
     this.cloudBands = this.clouds.flatMap(box => cp.bands.map(([x0,x1,edge], i) => {
       const upper = SKYWEAVE_CLOUD_TOPS[formation.cloudSprite][i];
       return { x:box.x+x0*box.w, y:box.y+upper*box.h, w:(x1-x0)*box.w, h:(edge-upper)*box.h };
     }));
     this.safeTop = Math.max(...this.clouds.map(b => b.y+visibleBottom*b.h));
     this.safeBottom = Math.min(...this.buildingBands.map(b=>b.y));
+    if(maneuver === "overpass") {
+      this.safeTop = 0;
+      this.safeBottom = Math.min(...this.cloudBands.map(b=>b.y),this.safeBottom);
+    }
+  }
+  getUfoGeometry() {
+    if(this.formation.maneuver !== "ufo") return null;
+    const x = this.x + 39;
+    // Crosses the ordinary middle flight band; predictable, not homing.
+    const y = 365 + 65 * Math.sin((OWL.X - x) / 135);
+    return {
+      dome:{cx:x,cy:y-7,rx:24,ry:21},
+      hull:{cx:x,cy:y+7,rx:47,ry:15},
+    };
   }
   getRects() {
+    const ufo=this.getUfoGeometry();
     return {
-      top:{ bands:this.cloudBands.map(b=>skyweaveTranslate(b,this.x)), spriteIndex:this.formation.cloudSprite },
+      top:{ bands:ufo ? [...skyweaveEllipseBands(ufo.dome),...skyweaveEllipseBands(ufo.hull)]
+        : this.cloudBands.map(b=>skyweaveTranslate(b,this.x)), spriteIndex:ufo?null:this.formation.cloudSprite },
       bottom:{ bands:this.buildingBands.map(b=>skyweaveTranslate(b,this.x)), spriteIndex:this.formation.buildingSprite },
     };
   }
   getSkyweaveGeometry() {
     return {
-      clouds:this.clouds.map(b=>skyweaveTranslate(b,this.x)), building:skyweaveTranslate(this.building,this.x),
+      clouds:this.clouds.map(b=>skyweaveTranslate(b,this.x)), building:this.building?skyweaveTranslate(this.building,this.x):null,
+      ufo:this.getUfoGeometry(),
       cloudSprite:this.formation.cloudSprite, buildingSprite:this.formation.buildingSprite,
     };
   }
@@ -4083,7 +4141,7 @@ class Renderer {
       if (!obstacle?.active) continue;
       if(obstacle.getSkyweaveGeometry) drawSkyweaveHazard(ctx,obstacle,this.obstacleSprites,theme);
       else drawObstaclePair(ctx, obstacle, this.obstacleSprites, t, reducedMotion, theme);
-      if ((mode === "playing" || mode === "crash") && !reducedMotion && !this.debugCollision) {
+      if ((mode === "playing" || mode === "crash") && !reducedMotion && !this.debugCollision && !obstacle.formation?.maneuver) {
         drawCloudTailDip(ctx, obstacle, owl, theme);
       }
     }
@@ -4229,10 +4287,34 @@ function drawCloudTailDip(ctx, obstacle, owl, theme) {
 function drawSkyweaveHazard(ctx,obstacle,sprites,theme){
   const g=obstacle.getSkyweaveGeometry(),rects=obstacle.getRects();
   const cloud=sprites.clouds[g.cloudSprite],building=sprites.buildings[g.buildingSprite];
-  if(isImgReady(cloud)) for(const b of g.clouds)ctx.drawImage(cloud,b.x,b.y,b.w,b.h);
-  else drawFallbackHazardBands(ctx,rects.top.bands,"#8b9fbc");
-  if(isImgReady(building))ctx.drawImage(building,g.building.x,g.building.y,g.building.w,g.building.h);
-  else drawFallbackHazardBands(ctx,rects.bottom.bands,theme?.ground?.silhouette||"#261724");
+  if(g.clouds.length){
+    if(isImgReady(cloud)) for(const b of g.clouds)ctx.drawImage(cloud,b.x,b.y,b.w,b.h);
+    else drawFallbackHazardBands(ctx,rects.top.bands,"#8b9fbc");
+  }
+  if(g.building){
+    if(isImgReady(building))ctx.drawImage(building,g.building.x,g.building.y,g.building.w,g.building.h);
+    else drawFallbackHazardBands(ctx,rects.bottom.bands,theme?.ground?.silhouette||"#261724");
+  }
+  if(g.ufo) drawSkyweaveUfo(ctx,g.ufo);
+}
+
+function drawSkyweaveUfo(ctx,{dome,hull}){
+  ctx.save();
+  function ellipse(part, fill, stroke){
+    ctx.beginPath();ctx.ellipse(part.cx,part.cy,part.rx,part.ry,0,0,Math.PI*2);
+    ctx.fillStyle=fill;ctx.fill();ctx.strokeStyle=stroke;ctx.lineWidth=2;ctx.stroke();
+  }
+  const canopy=ctx.createLinearGradient(0,dome.cy-dome.ry,0,dome.cy+dome.ry);
+  canopy.addColorStop(0,"#e2fbff");canopy.addColorStop(.35,"#68cad7");canopy.addColorStop(1,"#325c80");
+  ellipse(dome,canopy,"#16374e");
+  const metal=ctx.createLinearGradient(0,hull.cy-hull.ry,0,hull.cy+hull.ry);
+  metal.addColorStop(0,"#e8e8dc");metal.addColorStop(.42,"#9da7b6");metal.addColorStop(.55,"#49586c");metal.addColorStop(1,"#28394e");
+  ellipse(hull,metal,"#152133");
+  ctx.fillStyle="#93f3e9";
+  for(const dx of [-29,-15,0,15,29]){
+    ctx.beginPath();ctx.ellipse(hull.cx+dx,hull.cy+4,3.3,2.5,0,0,Math.PI*2);ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawObstaclePair(ctx, obstacle, sprites, t, reducedMotion, theme) {
@@ -5687,6 +5769,7 @@ class JourneyUI {
       <button type="button" class="primary journeyChoice" id="journeyEndless" data-action="endless">Endless Flight <small>Fly for your best score</small></button>
       <canvas class="cityPostcard" width="480" height="270" aria-label="${city.name} illustrated skyline"></canvas>
       <h3>Journey · ${city.name}</h3>
+      ${current.some(({route,unlocked})=>unlocked&&route.version===2)?"<p>Fly above floating clouds, below cloud banks, and dodge moving saucers.</p>":""}
       ${current.map(({route,unlocked,completed,bestDrift})=>`
         <button type="button" class="journeyChoice" id="journeyStage${stages.findIndex(s=>s.route===route)+1}" data-action="${route.id}" ${unlocked?"":"disabled"}>
           ${route.name} <small>${route.distanceM} m · ${completed?"Completed":unlocked?"Ready to fly":"Locked"}${completed&&getRoutePickupTotal(route)? " · ◇ "+bestDrift+"/"+getRoutePickupTotal(route):""}</small>

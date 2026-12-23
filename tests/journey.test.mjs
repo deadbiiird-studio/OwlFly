@@ -5,6 +5,7 @@ import { JOURNEY_ROUTES } from "../src/core/journeyRoutes.js";
 import { JOURNEY_STORAGE_KEY, getJourneyStages, loadJourneyProgress, recordJourneyCompletion } from "../src/core/journeyProgress.js";
 import { JourneyDirector } from "../src/systems/journey.js";
 import { Owl } from "../src/engine/entities/owl.js";
+import { journeyFlightTarget, journeyShouldFlap } from "../tooling/qa/journey-flight-plan.mjs";
 
 function storageFixture() {
   const data = new Map([["owlfly_highscore_v1", "42"], ["owlfly_settings_v1", '{"muted":true}']]);
@@ -15,15 +16,18 @@ function fly(route, threshold = 385, collect = false) {
   const owl = new Owl();
   director.start();
   owl.flap();
-  for (let step = 0; step < 2000; step++) {
-    const upcoming=director.active.filter(o=>o.formation&&!o.passed&&o.x>owl.x-110).sort((a,b)=>a.x-b.x)[0];
-    const target=upcoming?Math.max(365,Math.min(530,(upcoming.safeTop+upcoming.safeBottom)/2+45+threshold-385)):threshold;
-    if (owl.y > target && owl.vy > 0) owl.flap();
+  let lastFlap=0, previous=owl.y;
+  for (let step = 0; step < 2800; step++) {
+    const target=journeyFlightTarget(route,director.distanceM,threshold);
+    const should=route.version<2 ? owl.y>target&&owl.vy>0 :
+      journeyShouldFlap(owl.y,previous,target,(step-lastFlap)*GAME.FIXED_DT);
+    if(should){owl.flap();lastFlap=step;}
+    previous=owl.y;
     owl.update(GAME.FIXED_DT);
     director.advance(GAME.FIXED_DT);
     const circle = owl.getCircle();
     assert.ok(circle.cy - circle.r >= 0 && circle.cy + circle.r <= GAME.BASE_HEIGHT);
-    assert.ok(director.checkEncounters(circle), `collision at ${director.distanceM} m in ${route.id}`);
+    assert.ok(director.checkEncounters(circle), `collision at ${director.distanceM} m in ${route.id}, y=${owl.y}, threshold=${threshold}, target=${target}`);
     if(collect) director.collectPickups(circle);
     const receipt = director.finishIfReady();
     if (receipt) return { receipt, director };
@@ -124,4 +128,60 @@ test("corrupt records and storage failures fail safely; an accepted completion s
   assert.equal(result.accepted,true);
   assert.equal(result.saved,false);
   assert.equal(getJourneyStages(result.progress)[1].unlocked,true);
+});
+
+test("the former steady middle-flight controller cannot complete any advanced challenge route",()=>{
+  for(const route of JOURNEY_ROUTES.filter(r=>r.version===2)){
+    const director=new JourneyDirector(route),owl=new Owl();
+    director.start();owl.flap();
+    for(let step=0;step<2800&&director.status==="active";step++){
+      if(owl.y>435&&owl.vy>0)owl.flap();
+      owl.update(GAME.FIXED_DT);director.advance(GAME.FIXED_DT);
+      const c=owl.getCircle();
+      if(c.cy-c.r<0||c.cy+c.r>GAME.BASE_HEIGHT){director.crash();break;}
+      if(!director.checkEncounters(c))break;
+      director.finishIfReady();
+    }
+    assert.equal(director.status,"crashed",route.id+" still clears with the old middle-flight strategy");
+  }
+});
+
+test("a cloudless UFO encounter can be cleared on either side using ordinary flaps",()=>{
+  const t=JOURNEY_ROUTES[2].encounters.find(t=>t[9]==="ufo");
+  const route={...JOURNEY_ROUTES[2],distanceM:60,encounters:[[8,...t.slice(1)]]};
+  for(const target of [230,515]){
+    const d=new JourneyDirector(route),owl=new Owl();
+    d.start();owl.flap();let prev=owl.y,last=0,receipt=null;
+    for(let step=0;step<600;step++){
+      if(journeyShouldFlap(owl.y,prev,target,(step-last)*GAME.FIXED_DT)){owl.flap();last=step;}
+      prev=owl.y;owl.update(GAME.FIXED_DT);d.advance(GAME.FIXED_DT);
+      const c=owl.getCircle();
+      assert.ok(c.cy-c.r>=0&&c.cy+c.r<=GAME.BASE_HEIGHT);
+      assert.ok(d.checkEncounters(c),"UFO route is blocked at target "+target);
+      receipt=d.finishIfReady();if(receipt)break;
+    }
+    assert.ok(receipt,"no arrival at target "+target);
+  }
+});
+
+test("advanced route controller tolerates quantized distance and 33–67 ms input polling jitter",()=>{
+  for(const route of JOURNEY_ROUTES.filter(r=>r.version===2))for(let seed=0;seed<18;seed++){
+    const d=new JourneyDirector(route),owl=new Owl();
+    let previous=owl.y,last=0,next=seed%4,random=seed+1,receipt=null;
+    d.start();owl.flap();
+    for(let step=0;step<2800;step++){
+      if(step===next){
+        const y=owl.y-2; // painted owl offset, as observed in browser QA
+        const target=journeyFlightTarget(route,Math.floor(d.distanceM),385);
+        if(journeyShouldFlap(y,previous,target,(step-last)*GAME.FIXED_DT)){owl.flap();last=step;}
+        previous=y;random=(random*1664525+1013904223)>>>0;next+=2+random%3;
+      }
+      owl.update(GAME.FIXED_DT);d.advance(GAME.FIXED_DT);
+      const c=owl.getCircle();
+      assert.ok(c.cy-c.r>=0&&c.cy+c.r<=GAME.BASE_HEIGHT);
+      assert.ok(d.checkEncounters(c),route.id+" jitter seed "+seed+" at "+d.distanceM);
+      receipt=d.finishIfReady();if(receipt)break;
+    }
+    assert.ok(receipt,route.id+" arrival with jitter seed "+seed);
+  }
 });

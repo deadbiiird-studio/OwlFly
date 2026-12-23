@@ -32,6 +32,7 @@ export class JourneyUI {
       <button type="button" class="primary journeyChoice" id="journeyEndless" data-action="endless">Endless Flight <small>Fly for your best score</small></button>
       <canvas class="cityPostcard" width="480" height="270" aria-label="${city.name} illustrated skyline"></canvas>
       <h3>Journey · ${city.name}</h3>
+      ${current.some(({route,unlocked})=>unlocked&&route.version===2)?"<p>Fly above floating clouds, below cloud banks, and dodge moving saucers.</p>":""}
       ${current.map(({route,unlocked,completed,bestDrift})=>`
         <button type="button" class="journeyChoice" id="journeyStage${stages.findIndex(s=>s.route===route)+1}" data-action="${route.id}" ${unlocked?"":"disabled"}>
           ${route.name} <small>${route.distanceM} m · ${completed?"Completed":unlocked?"Ready to fly":"Locked"}${completed&&getRoutePickupTotal(route)? " · ◇ "+bestDrift+"/"+getRoutePickupTotal(route):""}</small>
