@@ -37,7 +37,7 @@ jobs:
           grep -Fq 'href="./play.html"' web/home.html
           grep -Fq 'href="./privacy.html"' web/home.html
           grep -Fq 'id="game"' web/index.html
-          grep -Fq 'ROUND_READY_LABEL = "Tap to start"' web/game.js
+          grep -Fq 'ROUND_READY_LABEL = "Tap to fly"' web/game.js
           grep -Fq 'if (input.consumeJump())' web/game.js
           grep -Fq 'AUTO_FLAP_INTERVAL = 0.20' web/game.js
           grep -Fq 'TOWER_HEIGHTS: [290, 360, 448, 532, 441, 352, 260]' web/game.js
@@ -86,10 +86,10 @@ jobs:
           grep -Fq 'twilight-wordmark.svg' "$dir/game.js" || { echo "::error::Live game does not use Twilight wordmark"; exit 1; }
           grep -Fq 'href="./play.html"' "$dir/home.html" || { echo "::error::Homepage does not link to web player"; exit 1; }
           grep -Fq 'id="game"' "$dir/play.html" || { echo "::error::Live web player HTML is missing"; exit 1; }
-          grep -Fq 'ROUND_READY_LABEL = "Tap to start"' "$dir/game.js" || { echo "::error::Live game is missing tap-to-start prompt"; exit 1; }
+          grep -Fq 'ROUND_READY_LABEL = "Tap to fly"' "$dir/game.js" || { echo "::error::Live game is missing tap-to-fly prompt"; exit 1; }
           grep -Fq 'if (input.consumeJump())' "$dir/game.js" || { echo "::error::Live game is missing player launch input"; exit 1; }
           grep -Fq 'AUTO_FLAP_INTERVAL = 0.20' "$dir/game.js" || { echo "::error::Live game is missing hold-to-flap cadence"; exit 1; }
           grep -Fq 'TOWER_HEIGHTS: [290, 360, 448, 532, 441, 352, 260]' "$dir/game.js" || { echo "::error::Live game is missing tall rooftop sequence"; exit 1; }
           grep -Fq 'Privacy Policy' "$dir/privacy.html" || { echo "::error::Live privacy policy is missing"; exit 1; }
           echo "### OwlFly live site checks: PASS" >> "$GITHUB_STEP_SUMMARY"
-          echo "Homepage, player, tap-to-start, hold-to-flap, rooftop heights, and privacy policy were delivered by https://owlfly.app/" >> "$GITHUB_STEP_SUMMARY"
+          echo "Homepage, player, tap-to-fly, hold-to-flap, rooftop heights, and privacy policy were delivered by https://owlfly.app/" >> "$GITHUB_STEP_SUMMARY"
