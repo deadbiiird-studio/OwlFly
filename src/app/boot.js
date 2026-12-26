@@ -1070,12 +1070,10 @@ hit: audioCandidates("hit.wav"),
     }
 
     if (state.invulnTimer <= 0) {
-      for (const o of spawner.active) {
-        const encounter = getUfoEncounter(o, scoring.score);
-        if (ufoBeamContains(c, encounter)) {
-          beginUfoCapture(encounter);
-          return;
-        }
+      const encounter = getUfoEncounter(spawner);
+      if (ufoBeamContains(c, encounter)) {
+        beginUfoCapture(encounter);
+        return;
       }
     }
 

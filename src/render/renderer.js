@@ -141,10 +141,8 @@ export class Renderer {
       if (capture.owl) drawUfoOwl(ctx, capture.owl, this.captureOwlSheet, owlFrames, t, theme);
     } else {
       if (mode === "playing" || mode === "crash") {
-        for (const obstacle of spawner.active) {
-          const encounter = getUfoEncounter(obstacle, state.scoring?.score ?? 0);
-          if (encounter) drawUfo(ctx, encounter, this.ufoSheet, reducedMotion, this.debugCollision);
-        }
+        const encounter = getUfoEncounter(spawner);
+        if (encounter) drawUfo(ctx, encounter, this.ufoSheet, reducedMotion, this.debugCollision);
       }
       drawOwl(ctx, owl, owlFrames, t, reducedMotion, theme, playPhase, mode);
     }

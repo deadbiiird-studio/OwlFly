@@ -1,5 +1,5 @@
 import { GAME, OBSTACLE, SPAWN } from "../core/constants.js";
-import { ObstaclePair } from "../engine/entities/obstaclePair.js";
+import { ObstaclePair, UFO_PATROL } from "../engine/entities/obstaclePair.js";
 
 export const SKYLINE_DESIGN = Object.freeze({ minShiftFraction: 0.75, cloudTravel: 24, clusterPairs: true });
 
@@ -37,6 +37,7 @@ export class Spawner {
     this._easyRemaining = 0;
     this._lastGapCenter = null;
     this._clusterSpeed = null;
+    this.ufoAge = null;
 
     for (let i = 0; i < 8; i++) {
       this.pool.push(new ObstaclePair());
@@ -52,10 +53,15 @@ export class Spawner {
     this._easyRemaining = 0;
     this._lastGapCenter = null;
     this._clusterSpeed = null;
+    this.ufoAge = null;
   }
 
   update(dt) {
     this._spawnTimer += dt;
+    if (this.ufoAge !== null) {
+      this.ufoAge += dt;
+      if (this.ufoAge >= UFO_PATROL.duration) this.ufoAge = null;
+    }
 
     for (const o of this.active) {
       o.update(dt);
@@ -142,6 +148,12 @@ export class Spawner {
     o.clusterRole = role;
     this._lastGapCenter = o.tower ? o.getGapCenterY() : center;
     this.active.push(o);
+    // Start after two cloudless towers have opened the sky. One sweep for
+    // the entire formation, never a separate ship for each tower.
+    if (towerHeight !== null &&
+        (this._spawnCount - SPAWN.TOWER_FIRST_SPAWN) % SPAWN.TOWER_REPEAT_INTERVAL === 2) {
+      this.ufoAge = 0;
+    }
   }
 
   _computeGapAndSpeed({ isEasy, inOpening }) {

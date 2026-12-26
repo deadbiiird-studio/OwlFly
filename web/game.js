@@ -2801,22 +2801,36 @@ class ObstaclePair {
   }
 }
 
-// One predictable UFO accompanies each existing cloudless tower. The visible
-// cone and gameplay test share this geometry; ordinary clouds have no UFO.
-function getUfoEncounter(obstacle, score = 0) {
-  if (!obstacle?.active || !obstacle.tower) return null;
-  const speed = Math.max(1, obstacle.speed);
-  const x = obstacle.x + OBSTACLE.WIDTH / 2 + 10 * Math.sin(obstacle.cloudAge * 2);
-  const lead = (x - OWL.X) / speed;
-  const tier = Math.min(1, Math.max(0, score) / 100);
-  const phase = obstacle.passed || lead > 1.05 || lead < -0.24
-    ? "patrol" : lead > 0.45 ? "warning" : "beam";
+// One screen-space sweep per cloudless skyline formation. The spawner owns
+// its clock; collision and rendering consume the exact same moving cone.
+const UFO_PATROL = Object.freeze({
+  duration: 3.0,
+  warning: 0.81,
+  pulseSeconds: 1.35,
+  minBottom: 145,
+  maxBottom: 215,
+  farHalf: 34,
+});
+function getUfoEncounter(spawner, tuning = UFO_PATROL) {
+  const age = spawner.ufoAge;
+  if (!Number.isFinite(age) || age < 0 || age >= tuning.duration) return null;
+  const progress = age / tuning.duration;
+  const x = -54 + (GAME.BASE_WIDTH + 108) * progress;
   const top = 110;
-  // Preserve at least 128 logical pixels beneath the beam and above the
-  // tower's highest roof, even at maximum difficulty.
-  const bottom = Math.min(obstacle.tower.roofY - 128, 285 + 75 * tier);
-  return { x, top, bottom, nearHalf: 15, farHalf: 36 + 12 * tier, phase,
-    frame: Math.floor(obstacle.cloudAge * 8) % 4 };
+  const phase = age < tuning.warning ? "warning"
+    : progress < 0.73 ? "beam" : "patrol";
+  const pulse = (1 - Math.cos(2 * Math.PI * age / tuning.pulseSeconds)) / 2;
+  let bottom = tuning.minBottom + (tuning.maxBottom - tuning.minBottom) * pulse;
+
+  // Respect the tallest tower already in flight, including approaching
+  // roofs. This avoids a sudden deep cone immediately before a tall roof.
+  for (const obstacle of spawner.active) {
+    if (obstacle.active && obstacle.tower) {
+      bottom = Math.min(bottom, obstacle.tower.roofY - 128);
+    }
+  }
+  return { x, top, bottom: Math.max(top, bottom), nearHalf: 15,
+    farHalf: tuning.farHalf, phase, frame: Math.floor(age * 8) % 4 };
 }
 function ufoBeamContains(circle, encounter) {
   if (!encounter || encounter.phase !== "beam" || encounter.bottom <= encounter.top) return false;
@@ -2948,6 +2962,7 @@ class Spawner {
     this._easyRemaining = 0;
     this._lastGapCenter = null;
     this._clusterSpeed = null;
+    this.ufoAge = null;
 
     for (let i = 0; i < 8; i++) {
       this.pool.push(new ObstaclePair());
@@ -2963,10 +2978,15 @@ class Spawner {
     this._easyRemaining = 0;
     this._lastGapCenter = null;
     this._clusterSpeed = null;
+    this.ufoAge = null;
   }
 
   update(dt) {
     this._spawnTimer += dt;
+    if (this.ufoAge !== null) {
+      this.ufoAge += dt;
+      if (this.ufoAge >= UFO_PATROL.duration) this.ufoAge = null;
+    }
 
     for (const o of this.active) {
       o.update(dt);
@@ -3053,6 +3073,12 @@ class Spawner {
     o.clusterRole = role;
     this._lastGapCenter = o.tower ? o.getGapCenterY() : center;
     this.active.push(o);
+    // Start after two cloudless towers have opened the sky. One sweep for
+    // the entire formation, never a separate ship for each tower.
+    if (towerHeight !== null &&
+        (this._spawnCount - SPAWN.TOWER_FIRST_SPAWN) % SPAWN.TOWER_REPEAT_INTERVAL === 2) {
+      this.ufoAge = 0;
+    }
   }
 
   _computeGapAndSpeed({ isEasy, inOpening }) {
@@ -3548,10 +3574,8 @@ class Renderer {
       if (capture.owl) drawUfoOwl(ctx, capture.owl, this.captureOwlSheet, owlFrames, t, theme);
     } else {
       if (mode === "playing" || mode === "crash") {
-        for (const obstacle of spawner.active) {
-          const encounter = getUfoEncounter(obstacle, state.scoring?.score ?? 0);
-          if (encounter) drawUfo(ctx, encounter, this.ufoSheet, reducedMotion, this.debugCollision);
-        }
+        const encounter = getUfoEncounter(spawner);
+        if (encounter) drawUfo(ctx, encounter, this.ufoSheet, reducedMotion, this.debugCollision);
       }
       drawOwl(ctx, owl, owlFrames, t, reducedMotion, theme, playPhase, mode);
     }
@@ -6230,12 +6254,10 @@ hit: audioCandidates("hit.wav"),
     }
 
     if (state.invulnTimer <= 0) {
-      for (const o of spawner.active) {
-        const encounter = getUfoEncounter(o, scoring.score);
-        if (ufoBeamContains(c, encounter)) {
-          beginUfoCapture(encounter);
-          return;
-        }
+      const encounter = getUfoEncounter(spawner);
+      if (ufoBeamContains(c, encounter)) {
+        beginUfoCapture(encounter);
+        return;
       }
     }
 

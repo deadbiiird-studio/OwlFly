@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Renderer, cloudTailDipGeometry } from "../../../src/render/renderer.js";
 import { GAME, OBSTACLE, OWL, SPAWN } from "../../../src/core/constants.js";
-import { ObstaclePair } from "../../../src/engine/entities/obstaclePair.js";
+import { ObstaclePair, UFO_PATROL, getUfoEncounter } from "../../../src/engine/entities/obstaclePair.js";
 
 const ROOT = process.cwd();
 
@@ -173,6 +173,32 @@ test("runtime renderer: a normal frame renders with sprite arrays and no browser
   assert.doesNotThrow(() => renderer.render(state));
 });
 
+
+test("runtime renderer: multiple towers render exactly one UFO hull and one active cone", () => {
+  const canvas=makeCanvas();
+  const renderer=new Renderer(canvas);
+  const sheet=makeReadyImage(640,480);
+  renderer.setUfoSheet(sheet);
+  const draws=[];
+  canvas.getContext().drawImage=(...args)=>{if(args[0]===sheet)draws.push(args);};
+  const active=[0,1,2].map(i=>{
+    const o=new ObstaclePair();
+    o.spawn({x:140+i*200,topH:200,gap:245,speed:245,towerHeight:290,sequenceId:16+i});
+    return o;
+  });
+  const spawner={active,ufoAge:UFO_PATROL.duration*(OWL.X+54)/(GAME.BASE_WIDTH+108)};
+  const state={mode:"playing",paused:false,settings:{reducedMotion:true},owl:{x:OWL.X,y:360,rot:0},spawner,theme:"night"};
+  const ufo=getUfoEncounter(spawner);
+  renderer.render(state);
+  assert.equal(draws.length,2,"one cone texture and one hull");
+  const hull=draws.find(args=>args[3]===130);
+  assert.ok(hull);
+  assert.equal(hull[5],ufo.x-54);
+  draws.length=0;
+  spawner.ufoAge=null;
+  renderer.render(state);
+  assert.equal(draws.length,0);
+});
 
 test("cloud tail wake dips only after the actual trailing contour passes the owl", () => {
   const owl = { x: 140, y: 300 };

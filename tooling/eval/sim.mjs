@@ -223,7 +223,7 @@ export function runOne(seed, options) {
 
     }
 
-    if (spawner.active.some(o => ufoBeamContains(c, getUfoEncounter(o, score)))) {
+    if (ufoBeamContains(c, getUfoEncounter(spawner))) {
       death = "ufo_beam";
       elapsed += dt;
       break;
