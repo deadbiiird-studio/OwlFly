@@ -1,4 +1,4 @@
-import { GAME, OBSTACLE, OWL } from "../../core/constants.js";
+import { GAME, OBSTACLE } from "../../core/constants.js";
 import { BUILDING_COLLISION_PROFILES, CLOUD_COLLISION_PROFILES } from "../obstacleCollisionProfiles.js";
 import {
   BUILDING_GAP_VISUAL_REACH,
@@ -485,22 +485,37 @@ export class ObstaclePair {
   }
 }
 
-// One predictable UFO accompanies each existing cloudless tower. The visible
-// cone and gameplay test share this geometry; ordinary clouds have no UFO.
-export function getUfoEncounter(obstacle, score = 0) {
-  if (!obstacle?.active || !obstacle.tower) return null;
-  const speed = Math.max(1, obstacle.speed);
-  const x = obstacle.x + OBSTACLE.WIDTH / 2 + 10 * Math.sin(obstacle.cloudAge * 2);
-  const lead = (x - OWL.X) / speed;
-  const tier = Math.min(1, Math.max(0, score) / 100);
-  const phase = obstacle.passed || lead > 1.05 || lead < -0.24
-    ? "patrol" : lead > 0.45 ? "warning" : "beam";
+// One screen-space sweep per cloudless skyline formation. The spawner owns
+// its clock; collision and rendering consume the exact same moving cone.
+export const UFO_PATROL = Object.freeze({
+  duration: 3.0,
+  warning: 0.81,
+  pulseSeconds: 1.35,
+  minBottom: 145,
+  maxBottom: 215,
+  farHalf: 34,
+});
+
+export function getUfoEncounter(spawner, tuning = UFO_PATROL) {
+  const age = spawner.ufoAge;
+  if (!Number.isFinite(age) || age < 0 || age >= tuning.duration) return null;
+  const progress = age / tuning.duration;
+  const x = -54 + (GAME.BASE_WIDTH + 108) * progress;
   const top = 110;
-  // Preserve at least 128 logical pixels beneath the beam and above the
-  // tower's highest roof, even at maximum difficulty.
-  const bottom = Math.min(obstacle.tower.roofY - 128, 285 + 75 * tier);
-  return { x, top, bottom, nearHalf: 15, farHalf: 36 + 12 * tier, phase,
-    frame: Math.floor(obstacle.cloudAge * 8) % 4 };
+  const phase = age < tuning.warning ? "warning"
+    : progress < 0.73 ? "beam" : "patrol";
+  const pulse = (1 - Math.cos(2 * Math.PI * age / tuning.pulseSeconds)) / 2;
+  let bottom = tuning.minBottom + (tuning.maxBottom - tuning.minBottom) * pulse;
+
+  // Respect the tallest tower already in flight, including approaching
+  // roofs. This avoids a sudden deep cone immediately before a tall roof.
+  for (const obstacle of spawner.active) {
+    if (obstacle.active && obstacle.tower) {
+      bottom = Math.min(bottom, obstacle.tower.roofY - 128);
+    }
+  }
+  return { x, top, bottom: Math.max(top, bottom), nearHalf: 15,
+    farHalf: tuning.farHalf, phase, frame: Math.floor(age * 8) % 4 };
 }
 
 export function ufoBeamContains(circle, encounter) {
