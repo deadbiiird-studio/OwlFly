@@ -101,6 +101,19 @@ test("beam pulses but preserves the 128px safe route at all tower heights",()=>{
   assert.ok(a.bottom>b.bottom);
 });
 
+test("Alpha beam reaches 15px deeper throughout the pulse without changing its timing or width", () => {
+  const previous = {...UFO_PATROL, minBottom:145, maxBottom:215};
+  for (let age = 0; age < UFO_PATROL.duration; age += dt) {
+    const spawner = {active:[], ufoAge:age};
+    const before = getUfoEncounter(spawner, previous);
+    const after = getUfoEncounter(spawner);
+    assert.equal(after.phase, before.phase);
+    assert.equal(after.x, before.x);
+    assert.equal(after.farHalf, before.farHalf);
+    assert.ok(Math.abs(after.bottom - before.bottom - 15) < 1e-8);
+  }
+});
+
 test("capture moves the owl up, transports it hidden, returns to the exact spawn and departs", () => {
   const tower=makeTower(); tower.x=OWL.X-OBSTACLE.WIDTH/2;
   const start=new Owl();
