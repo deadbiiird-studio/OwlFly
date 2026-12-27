@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>OwlFly — Flight Lab</title>
+<link rel="stylesheet" href="./lab.css"></head><body>
+<main><header><span class="wordmark">OwlFly</span><span class="caption">Flight Lab</span></header>
+<nav role="tablist" aria-label="Experimental flight modes"><button role="tab" aria-selected="true" data-mode="arctic">Arctic Hunt</button><button role="tab" aria-selected="false" data-mode="city">Metal Flight</button></nav>
+<section id="game" aria-label="Experimental game">
+<canvas id="field" aria-label="Flight area; hold and release in Arctic, tap in Metal Flight"></canvas>
+<div class="hud"><span id="detail">LEMMINGS</span><strong id="score">0 / 5</strong></div>
+<div id="start"><div class="panel"><h1 id="startTitle">Arctic Hunt</h1><p id="startText">Catch 5 lemmings.</p><button id="primary">Fly</button></div></div>
+</section><p id="instruction" class="hint">Hold to climb · Release to dive</p><p class="note">Experimental prototype · No purchase required</p></main><script type="module" src="./lab-app.mjs"></script></body></html>
