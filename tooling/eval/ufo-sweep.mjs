@@ -22,6 +22,7 @@ const candidates = [
   { name:"slow_32", duration:3.2, warning:.85, pulseSeconds:1.5, minBottom:145, maxBottom:245, farHalf:32 },
   { name:"slow_34", duration:3.4, warning:.90, pulseSeconds:1.6, minBottom:150, maxBottom:260, farHalf:36 },
   { name:"mid_reach", duration:2.8, warning:.78, pulseSeconds:1.3, minBottom:145, maxBottom:215, farHalf:34 },
+  { name:"prior_alpha", duration:3.0, warning:.81, pulseSeconds:1.35, minBottom:145, maxBottom:215, farHalf:34 },
   { name:"selected", ...UFO_PATROL },
   { name:"short_reach", duration:2.8, warning:.74, pulseSeconds:1.3, minBottom:135, maxBottom:180, farHalf:32 },
   { name:"intense", duration:2.4, warning:.42, pulseSeconds:1.3, minBottom:205, maxBottom:340, farHalf:50 },
