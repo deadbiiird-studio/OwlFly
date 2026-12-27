@@ -101,8 +101,8 @@ test("beam pulses but preserves the 128px safe route at all tower heights",()=>{
   assert.ok(a.bottom>b.bottom);
 });
 
-test("Alpha beam reaches 15px deeper throughout the pulse without changing its timing or width", () => {
-  const previous = {...UFO_PATROL, minBottom:145, maxBottom:215};
+test("Alpha beam reaches 12px deeper than PR 69 throughout the pulse without changing its timing or width", () => {
+  const previous = {...UFO_PATROL, minBottom:160, maxBottom:230};
   for (let age = 0; age < UFO_PATROL.duration; age += dt) {
     const spawner = {active:[], ufoAge:age};
     const before = getUfoEncounter(spawner, previous);
@@ -110,7 +110,12 @@ test("Alpha beam reaches 15px deeper throughout the pulse without changing its t
     assert.equal(after.phase, before.phase);
     assert.equal(after.x, before.x);
     assert.equal(after.farHalf, before.farHalf);
-    assert.ok(Math.abs(after.bottom - before.bottom - 15) < 1e-8);
+    assert.ok(Math.abs(after.bottom - before.bottom - 12) < 1e-8);
+    if (after.phase === "beam") {
+      const newlyReached = {cx:after.x,cy:before.bottom+6};
+      assert.equal(ufoBeamContains(newlyReached,before),false);
+      assert.equal(ufoBeamContains(newlyReached,after),true);
+    }
   }
 });
 

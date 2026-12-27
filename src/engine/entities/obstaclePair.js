@@ -491,8 +491,8 @@ export const UFO_PATROL = Object.freeze({
   duration: 3.0,
   warning: 0.81,
   pulseSeconds: 1.35,
-  minBottom: 160,
-  maxBottom: 230,
+  minBottom: 172,
+  maxBottom: 242,
   farHalf: 34,
 });
 
